@@ -1,0 +1,5 @@
+# ms  command  args          (menu -> hangar)
+1500 dump menu
+2000 click 1095 305          # NEW GAME
+5000 dump hangar
+5500 quit

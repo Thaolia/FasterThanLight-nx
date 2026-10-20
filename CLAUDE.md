@@ -66,8 +66,9 @@ with Clearwing VM. The approved phase plan and its gates are in
 - Phase 1: desktop run logs `GL_VERSION`, `shader330=1`, file round-trip; NRO builds; user confirms
   Ryujinx/Switch boot.
 - Phase 2: `:engine:jar` builds; JVM test opens `ftl.dat` and loads blueprints.
-- Phase 3: zero ProGuard warnings on the shrunk jar (pass 2 without `-dontwarn`); transpiled desktop
-  build reaches the hangar and a combat with the Steam `ftl.dat`.
+- Phase 3 (done 2026-10-20): zero ProGuard warnings on the shrunk jar; the transpiled desktop
+  build reaches the hangar and a combat with the Steam `ftl.dat`, replayed by
+  `tests/desktop/scripts/*.txt` (keep them passing, see `docs/TESTPLAN.md`).
 - Phase 4/5: menu, touch and pad on Ryujinx then Switch; full run sector 1→2, save/resume, export.
 
 ## Routing
@@ -75,5 +76,6 @@ with Clearwing VM. The approved phase plan and its gates are in
 - Build pipeline, native conventions, GC knobs, libffi recipe → `docs/ARCHITECTURE.md`.
 - What differs from upstream and why → `docs/PORTING_NOTES.md`.
 - Missing JDK APIs and Clearwing quirks → `docs/RUNTIME_GAPS.md`.
+- Scripted desktop scenarios, UI coordinates, open manual checks → `docs/TESTPLAN.md`.
 - Upstream Android port usage → `docs/ANDROID_README.md`.
 - Engine internals: read the source under `engine/src/main/java/xyz/znix/xftl`.

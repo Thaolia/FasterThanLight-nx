@@ -1,0 +1,29 @@
+# menu -> hangar -> start -> intro -> console: event TRAP_BEACON -> fight with autofire + targets
+2000 click 1095 305          # NEW GAME
+6000 click 1185 50           # START (normal)
+12500 key 49 1               # intro dialogue: option 1
+14000 key 96                 # open the debug console
+14500 type event
+15000 key 257
+15500 type TRAP_BEACON
+16000 key 257
+17500 key 96                 # close the console
+18500 key 49 1               # ambush dialogue: option 1 (game keeps running afterwards)
+19500 dump fight0
+20000 click 860 657          # AUTOFIRE selection mode on
+20500 click 450 600          # Artemis: autofire
+21000 click 595 600          # Burst Laser II: autofire
+21500 click 860 657          # AUTOFIRE selection mode off
+22000 click 595 600          # select Burst Laser II
+22500 click 1150 290         # target the pirate's upper room
+23000 click 1150 290         # confirm (touch UI)
+23500 click 450 600          # select Artemis
+24000 click 1080 300         # target the pirate's left room
+24500 click 1080 300         # confirm
+26000 dump fight1
+30000 dump fight2
+34000 dump fight3
+38000 dump fight4
+42000 dump fight5
+46000 dump fight6
+47000 quit
