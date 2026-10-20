@@ -72,6 +72,21 @@ For every Switch run, ask for `sdmc:/switch/wormhole/log.txt` and read the `perf
 frame time against GC runs / worst GC time tells whether the collector is the stall; heap MiB and
 live objects tell how far the heap is from `GC_HEAP_THRESHOLD` (collect-on-every-allocation).
 
+Second run (commit `124f14c`, first build with `perf:` lines), what the log showed:
+
+| Phase | Frames | Reading |
+|---|---|---|
+| menu then hangar | 12 fps avg, one frame of 13.1 s | a 13 s load (hangar) before any GC |
+| START, first beacon | 0.5 to 5.6 fps, frames of 1.3 to 2.3 s, one GC of 67 ms | loading, not the GC |
+| in flight, quiet | 19 to 25 fps, avg 40 to 52 ms, max 42 to 166 ms | steady per-frame cost |
+| one frame of 23.2 s | 453 k allocs in the period, one GC of 135 ms | a load or save, not the GC |
+| after a GC, for ~60 s | 0.6 to 2 fps, frames of 1.1 to 1.8 s, `gc 0 runs`, heap 138 → 61 MB, objects 1.26 M → 480 k, 6 to 19 k allocs per 5 s | the collection thread freeing the batch while the game thread fought it for `objectsLock` (fixed by the chunked erase patch) |
+
+The music warnings line up with every stretch of frames above ~1.1 s. Still unexplained and to be
+read from the next log's new fields: the loads (SD reads vs transpiled PNG decoding: `io` reads /
+KB / ms against the frame time) and the steady 40 to 50 ms in flight (`draws/frame`: every
+`Image.draw` is its own `glBufferData` + `glDrawArrays` through mesa/nouveau).
+
 ## Manual checks still open
 
 - Controller cursor visible on the Switch (fixed in the desktop replay, not yet seen on hardware);

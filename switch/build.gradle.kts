@@ -138,6 +138,26 @@ fun patchClearwingRuntime(srcDir: File) {
             "        wormholeGcCount++;\n" +
             "    }\n" +
             "    running = false;",
+        "                for (jobject obj : collected) {\n" +
+        "                    objectsLock.lock();\n" +
+        "                    objects->erase(obj);\n" +
+        "                    objectsLock.unlock();\n\n" +
+        "                    heapUsage -= " to
+            "                // Wormhole NX: erase in chunks under one lock each, with a safepoint between chunks. One\n" +
+            "                // lock per object crawled against the allocating thread on the Switch (frames of over a\n" +
+            "                // second for a minute after each collection) and runGC had to wait for the whole batch.\n" +
+            "                // Objects already marked COLLECTED/FINALIZED are skipped by the sweep, so a collection\n" +
+            "                // between chunks cannot re-collect them.\n" +
+            "                for (size_t chunk = 0; chunk < collected.size(); chunk += 512) {\n" +
+            "                    size_t chunkEnd = chunk + 512 < collected.size() ? chunk + 512 : collected.size();\n" +
+            "                    objectsLock.lock();\n" +
+            "                    for (size_t i = chunk; i < chunkEnd; i++)\n" +
+            "                        objects->erase(collected[i]);\n" +
+            "                    objectsLock.unlock();\n" +
+            "                    SAFEPOINT();\n" +
+            "                }\n" +
+            "                for (jobject obj : collected) {\n" +
+            "                    heapUsage -= ",
     ))
     patchFile(File(srcDir, "Clearwing.h"), listOf(
         "    assertm(frameRef->exceptionFrameDepth == 0, \"Exception frame was not popped\");" to

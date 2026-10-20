@@ -5,7 +5,12 @@ import org.lwjgl.NativeBuffers;
 import java.nio.ByteBuffer;
 
 /*JNI
+#include <cstdint>
 #include <glad/glad.h>
+
+// Per-frame GL statistics for the platform's `perf:` log line (SwitchNative.cpp).
+int64_t wormholeDrawCalls = 0;
+int64_t wormholeGlBufferBytes = 0;
 */
 
 /**
@@ -130,6 +135,7 @@ public class GL11 {
     */
 
     public static native void glDrawArrays(int mode, int first, int count); /*
+        wormholeDrawCalls++;
         glDrawArrays(mode, first, count);
     */
 }

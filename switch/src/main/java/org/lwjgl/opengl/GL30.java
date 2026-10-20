@@ -8,7 +8,11 @@ import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 
 /*JNI
+#include <cstdint>
 #include <glad/glad.h>
+
+extern int64_t wormholeDrawCalls;
+extern int64_t wormholeGlBufferBytes;
 */
 
 public class GL30 extends GL20 {
@@ -49,6 +53,7 @@ public class GL30 extends GL20 {
     }
 
     private static native void glBufferData0(int target, long size, long data, int usage); /*
+        wormholeGlBufferBytes += size;
         glBufferData(target, (GLsizeiptr) size, (const void *) (intptr_t) data, usage);
     */
 
@@ -95,6 +100,7 @@ public class GL30 extends GL20 {
     }
 
     private static native void glDrawElements0(int mode, int count, int type, long offset); /*
+        wormholeDrawCalls++;
         glDrawElements(mode, count, type, (const void *) (intptr_t) offset);
     */
 }

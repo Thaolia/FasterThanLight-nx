@@ -45,8 +45,9 @@ class SwitchGameContainer(
         if (game is KeyListener) input.addListener(game)
         if (game is MouseListener) input.addListener(game)
 
+        val initStart = System.nanoTime()
         game.init(this)
-        Log.info("Game initialised, entering the main loop")
+        Log.info("Game initialised in " + (System.nanoTime() - initStart) / 1_000_000 + " ms, entering the main loop")
 
         while (!exitRequested) {
             val now = System.nanoTime()

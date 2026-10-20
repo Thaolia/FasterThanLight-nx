@@ -77,9 +77,14 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   `wormholeGcNanos`, `wormholeGcMaxNanos`, `wormholeGcAllocations` and `wormholeObjectCount()` to
   `Clearwing.cpp` (the runtime's own GC prints sit behind `#if false`). `SwitchNative.cpp` turns
   them into one `perf:` line every 5 s in `log.txt` on both targets: frames and fps, average and
-  worst frame time, GC runs / total / worst time, heap MiB, live objects, allocations. Read it
-  before touching a GC knob or guessing at a stall. The same patch step rewrites `Clearwing.h` so
-  `pushStackFrame`/`popStackFrame` reset a frame's exception depth (`docs/RUNTIME_GAPS.md`).
+  worst frame time, GC runs / total / worst time, heap MiB, live objects, allocations, then
+  draw calls and GL buffer uploads per frame (counted in the `GL11`/`GL30` shims) and
+  `RandomAccessFile` reads / KB / ms (jdk-extras, i.e. `ftl.dat` reads). A `perf: startup io`
+  line gives the reads before the first frame and `SwitchGameContainer` logs `game.init`'s
+  duration. Read them before touching a GC knob or guessing at a stall. The same patch step
+  rewrites `Clearwing.h` so `pushStackFrame`/`popStackFrame` reset a frame's exception depth and
+  makes the runtime's collection thread erase collected objects in chunks under one lock
+  (`docs/RUNTIME_GAPS.md`).
 
 ## Platform layer (`switch/src/main`)
 

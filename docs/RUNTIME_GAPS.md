@@ -82,6 +82,15 @@ sync with what it prints.
 - GC statistics are exported by the same patch (`wormholeGcCount/Nanos/MaxNanos/Allocations`,
   `wormholeObjectCount()`) for the `perf:` log line; the runtime's own GC prints are `#if false`
   and `adjustHeapUsage` has no caller, so direct `ByteBuffer` memory is not in `heapUsage`.
+- The GC only marks: freeing is done by a **collection thread** (`collectionThreadFunc`) that
+  takes the whole `collectedObjects` batch, runs finalizers, then for *each* object locks
+  `objectsLock`, erases it from the object set, unlocks, and deletes it, reaching a safepoint only
+  after the batch. `gcAlloc` takes the same lock on every allocation. On the Switch the lock
+  ping-pong between the two threads made the game thread crawl at 1.2 s per frame for about a
+  minute after each collection (the `perf:` line showed heap and object counts falling with
+  `gc 0 runs`), and a collection requested meanwhile had to wait for the whole batch. The patch
+  erases in chunks of 512 under one lock and reaches a safepoint between chunks; the sweep skips
+  objects already marked `COLLECTED`/`FINALIZED`, so a collection between chunks is safe.
 
 ## Ryujinx (1.1.1375) and GCC 16's unwinder
 

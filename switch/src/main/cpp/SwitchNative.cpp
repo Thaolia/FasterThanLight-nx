@@ -536,6 +536,9 @@ extern "C" void userAppExit(void) {
 extern std::atomic<int64_t> wormholeGcCount, wormholeGcNanos, wormholeGcMaxNanos, wormholeGcAllocations;
 extern std::atomic_int64_t allocationsSinceCollection;
 extern "C" int64_t wormholeObjectCount();
+// RandomAccessFile (jdk-extras) read statistics and the GL shims' draw / upload counters.
+extern std::atomic<int64_t> wormholeIoReads, wormholeIoBytes, wormholeIoNanos;
+extern int64_t wormholeDrawCalls, wormholeGlBufferBytes;
 
 static const double PERF_PERIOD_SECONDS = 5.0;
 
@@ -547,6 +550,7 @@ static void recordFrame() {
     static int frames = 0;
     static double sumMs = 0.0, maxMs = 0.0;
     static int64_t gcCount0 = 0, gcNanos0 = 0, allocs0 = 0;
+    static int64_t ioReads0 = 0, ioBytes0 = 0, ioNanos0 = 0, draws0 = 0, glBytes0 = 0;
 
     auto now = clock::now();
     if (!started) {
@@ -556,6 +560,12 @@ static void recordFrame() {
         gcNanos0 = wormholeGcNanos;
         allocs0 = wormholeGcAllocations + allocationsSinceCollection;
         wormholeGcMaxNanos = 0; // collections before the first frame (startup) are not reported
+        ioReads0 = wormholeIoReads;
+        ioBytes0 = wormholeIoBytes;
+        ioNanos0 = wormholeIoNanos;
+        draws0 = wormholeDrawCalls;
+        glBytes0 = wormholeGlBufferBytes;
+        logf("perf: startup io %lld reads %lld KB %lld ms", (long long) ioReads0, (long long) (ioBytes0 / 1024), (long long) (ioNanos0 / 1000000));
         return;
     }
     double ms = std::chrono::duration<double, std::milli>(now - lastFrame).count();
@@ -573,10 +583,14 @@ static void recordFrame() {
     int64_t gcNanos = wormholeGcNanos;
     int64_t allocs = wormholeGcAllocations + allocationsSinceCollection;
     int64_t gcMaxNanos = wormholeGcMaxNanos.exchange(0);
-    logf("perf: %d frames in %.1f s (%.1f fps), frame avg %.1f ms max %.0f ms | gc %lld runs %lld ms (max %lld ms) | heap %lld MB, %lld objects, %lld allocs",
+    int64_t ioReads = wormholeIoReads, ioBytes = wormholeIoBytes, ioNanos = wormholeIoNanos;
+    int64_t draws = wormholeDrawCalls, glBytes = wormholeGlBufferBytes;
+    logf("perf: %d frames in %.1f s (%.1f fps), frame avg %.1f ms max %.0f ms | gc %lld runs %lld ms (max %lld ms) | heap %lld MB, %lld objects, %lld allocs | %lld draws/frame, gl %lld KB/frame | io %lld reads %lld KB %lld ms",
          frames, period, frames / period, sumMs / frames, maxMs,
          (long long) (gcCount - gcCount0), (long long) ((gcNanos - gcNanos0) / 1000000), (long long) (gcMaxNanos / 1000000),
-         (long long) (getHeapUsage() / (1024 * 1024)), (long long) wormholeObjectCount(), (long long) (allocs - allocs0));
+         (long long) (getHeapUsage() / (1024 * 1024)), (long long) wormholeObjectCount(), (long long) (allocs - allocs0),
+         (long long) ((draws - draws0) / frames), (long long) ((glBytes - glBytes0) / 1024 / frames),
+         (long long) (ioReads - ioReads0), (long long) ((ioBytes - ioBytes0) / 1024), (long long) ((ioNanos - ioNanos0) / 1000000));
     frames = 0;
     sumMs = 0.0;
     maxMs = 0.0;
@@ -584,6 +598,11 @@ static void recordFrame() {
     gcCount0 = gcCount;
     gcNanos0 = gcNanos;
     allocs0 = allocs;
+    ioReads0 = ioReads;
+    ioBytes0 = ioBytes;
+    ioNanos0 = ioNanos;
+    draws0 = draws;
+    glBytes0 = glBytes;
 }
 
 extern "C" {

@@ -10,9 +10,15 @@
 package java.io;
 
 /*JNI
+#include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include "java/io/RandomAccessFile.h"
+
+// Read statistics for the platform's `perf:` log line (SwitchNative.cpp): ftl.dat is read through
+// this class, so these show whether loading time is spent in SD-card reads.
+std::atomic<int64_t> wormholeIoReads{0}, wormholeIoBytes{0}, wormholeIoNanos{0};
 */
 
 public class RandomAccessFile implements Closeable {
@@ -88,7 +94,11 @@ public class RandomAccessFile implements Closeable {
 
     private native int readBytes0(byte[] b, int off, int len); /*
         FILE *f = (FILE *) ((java_io_RandomAccessFile *) self)->F_file;
+        auto start = std::chrono::steady_clock::now();
         size_t n = fread(b + off, 1, (size_t) len, f);
+        wormholeIoNanos += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();
+        wormholeIoReads++;
+        wormholeIoBytes += (int64_t) n;
         if (n == 0)
             return -1;
         return (jint) n;
