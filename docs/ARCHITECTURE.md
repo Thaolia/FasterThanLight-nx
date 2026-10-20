@@ -62,6 +62,10 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   `((jarray) obj)->data`, `->length`; direct buffers: `((java_nio_Buffer*) obj)->F_address`.
 - Natives must not throw Java exceptions (Clearwing v3.1.3 unwinds with setjmp/longjmp); report
   failures by return value and throw from the Java side.
+- Switch link line (static, dependents first): `glad openal SDL2 EGL glapi drm_nouveau zzip ffi
+  zlib nx`. devkitPro's openal-soft is built with its SDL2 audio backend but `openal.pc` does not
+  declare it: without `SDL2` after `openal` the link fails on `SDL_GetError` as soon as the engine
+  references AL functions (the Hello Switch build never did).
 - GC thresholds are overridden with `-D` in `CMakeLists.txt` (`GC_HEAP_THRESHOLD` 384 MiB,
   `GC_HEAP_OOM_THRESHOLD` 1 GiB, `GC_MEM_THRESHOLD` 64 MiB); the Clearwing defaults assume gigabytes.
 

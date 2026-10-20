@@ -39,7 +39,8 @@ Prérequis (Linux / WSL2) :
 
 - JDK 17 (`gradle.properties` fixe `org.gradle.java.home` ; adaptez le chemin à votre machine)
 - devkitPro pacman avec `switch-dev switch-mesa switch-libdrm_nouveau switch-glad switch-openal-soft
-  switch-zlib switch-zziplib dkp-toolchain-vars`, `DEVKITPRO=/opt/devkitpro`
+  switch-sdl2 switch-zlib switch-zziplib dkp-toolchain-vars`, `DEVKITPRO=/opt/devkitpro`
+  (openal-soft est bâti avec son backend SDL2, donc SDL2 est aussi lié sur la Switch)
 - libffi cross-compilée pour la Switch dans `$DEVKITPRO/portlibs/switch` (voir docs/ARCHITECTURE.md)
 - hôte : cmake ≥ 3.22, ninja, rsync, paquets de développement SDL2, zziplib, libffi (cible desktop)
 - `wormhole.buildRoot` dans `gradle.properties` : emplacement du projet C++ transpilé et des builds

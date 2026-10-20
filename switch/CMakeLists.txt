@@ -33,8 +33,10 @@ if(NINTENDO_SWITCH)
     find_library(ZZIP_LIBRARY NAMES zzip REQUIRED)
     find_library(FFI_LIBRARY NAMES ffi REQUIRED)
     # Desktop OpenGL on the Switch: glad loader + EGL + mesa (glapi/nouveau); audio: openal-soft.
+    # devkitPro's openal-soft is built with its SDL2 backend (openal.pc does not say so), hence
+    # SDL2 right after it; static link order: dependents first, libnx last.
     target_link_libraries(${PROJECT_NAME} PRIVATE
-        glad EGL glapi drm_nouveau openal
+        glad openal SDL2 EGL glapi drm_nouveau
         ${ZZIP_LIBRARY} ${FFI_LIBRARY} ZLIB::ZLIB nx
     )
 
