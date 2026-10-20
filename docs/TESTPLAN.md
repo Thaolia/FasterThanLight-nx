@@ -96,9 +96,35 @@ Third run (commit `be63278`, chunked erase, io / draw counters):
 | in flight, text-heavy | 13.5 fps, 74 ms, 454 draws and 412 KB per frame |
 | after each GC (123 ms), for ~90 s | 1 frame/s, `gc 0 runs`, objects fell at once (1.25 M → 305 k) but the heap only ~7 MB per 5 s: the collector's per-object `delete` on the game thread's core (fixed by pinning it to core 2) |
 
-SD reads are never the stall (at most 160 ms per 5 s). What the next log's fields must settle:
-the split `update` / `render` / `swap` and `gl ... in N ms` tell whether the steady 42 ms is game
-logic, the ~500 `glBufferData` + draw calls, or the display; the post-GC minute must be gone.
+SD reads are never the stall (at most 160 ms per 5 s).
+
+Fourth run (commit `dad46c5`, collector on core 2, phase split): the post-GC minute was still
+there and the split explained it: in those stretches `update` went from 4 to 15 ms up to 150 to
+800 ms, `render` to 600 to 850 ms, and the time *inside* the GL calls from ~10 ms to ~400 ms per
+frame for the same ~500 draws. Everything that allocates stalled, so the contended resource was
+the allocator's lock, not CPU time or the GPU. Fixed by sweeping on the game thread in slices
+(`docs/RUNTIME_GAPS.md`); the `sweep` and `pending` fields show the drain. Normal flight with the
+split: `update` 4 to 15 ms, `render` 36 to 41 ms of which ~10 ms inside GL calls, `swap` ~0.2 ms,
+so the steady cost is the transpiled render code around the ~500 draws (vertex pushing, text,
+per-image flush), to be profiled on the desktop Release build. The user also reports that
+visual effects such as the solar flare drop the frame rate hard: capture a `perf:` line during
+one (draws and `render` ms) before touching it.
+
+Fifth run (NRO of 2026-10-21 00:38, game-thread sweep, 768 MiB heap threshold): the user reports
+"almost no lag any more" on the console, and the log agrees: after each collection (117 to
+123 ms) the following periods stay at 15 to 18 fps while `pending` drains at ~230 k objects per
+5 s (`sweep` 3.2 ms/frame, so ~1.3 µs per object; a million objects take ~22 s). No period
+below 8 fps outside loads. What remains, in order of impact:
+
+| Cost | Reading |
+|---|---|
+| in flight | 52 to 67 ms per frame: `render` 41 to 48 ms (of which 11 to 12 ms inside GL calls for ~530 draws), `update` 5 to 20 ms, `sweep` 3.2 ms; text-heavy screens 75 ms |
+| loads | hangar 4.4 s, START 4.3 s, beacon jump 1.9 s, each with under 150 ms of SD reads: CPU (PNG decoding, XML) |
+| init | 9.1 s |
+
+Next: profile the desktop Release build (`perf record` on the combat replay) for the render path,
+try the transpiler's value checks / line numbers off (they are always on in v3.1.3, see
+`docs/RUNTIME_GAPS.md`) and measure, and decode PNGs natively for the loads.
 
 ## Manual checks still open
 

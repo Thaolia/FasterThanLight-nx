@@ -58,6 +58,7 @@ Keep this list current: it is the checklist for syncing with `upstream`
 |---|---|---|
 | `xyz/znix/xftl/rendering/Cursor.kt` (the Android stub, not upstream's GLFW cursor) | keeps its `ResourceContext` and `Datafile`, exposes `image` / `overlayImage` loaded on first use into that context | the Switch draws a software cursor for the controller from FTL's own cursor PNGs; the Android app is unaffected |
 | `xyz/znix/xftl/game/InGameState.java` | the cursor cache moves from `InGameState.getCursor(path)` to `GameContent.getCursor(path)` (the old method delegates) | `SwitchGameContainer` needs FTL's plain pointer for states that return no cursor (main menu) and only has the `GameContent` |
+| `org/newdawn/slick/opengl/PreparedImageData.java` (new), `xyz/znix/xftl/rendering/TextureLoader.kt` | marker interface; `loadTexture` skips the premultiply and padding-replication passes when the image data implements it | the Switch's stb_image provider (`NativePngImageData`) does both passes natively while writing the pixels; the Java passes cost seconds per screen in transpiled code. Other providers (Android, PNGImageData) are unaffected |
 
 ## Known Clearwing v3.1.3 hazard: `catch` + `finally` on one try (see docs/RUNTIME_GAPS.md)
 

@@ -27,11 +27,15 @@
    warning about an unresolved class/method is a real runtime gap (see `docs/RUNTIME_GAPS.md`).
 4. `transpile` — Clearwing with `--input shrunk.jar --source switch/src/main/java --config switch.json`,
    output in `<buildRoot>/gradle/switch/dist`, then `src/main/cpp` → `dist/src/native`,
-   `CMakeLists.txt`, `icon.jpg` and `src/main/romfs` → `dist/romfs`. `rsync --checksum` copies
-   `dist/` into `<buildRoot>/WormholeNX/` so CMake only rebuilds what changed.
+   `third_party/stb` → `dist/src/native/stb`, `CMakeLists.txt`, `icon.jpg` and `src/main/romfs`
+   → `dist/romfs`. `rsync --checksum` copies `dist/` into `<buildRoot>/WormholeNX/` so CMake only
+   rebuilds what changed.
 5. `nro` — `cmake --toolchain $DEVKITPRO/cmake/Switch.cmake` (official devkitPro toolchain) + Ninja;
    `nx_generate_nacp` / `nx_create_nro` (romfs + icon) produce `build-switch/WormholeNX.nro`.
-   `runDesktop` builds the same tree for the host with SDL2 and runs it.
+   `runDesktop` builds the same tree for the host with SDL2 and runs it. Both CMake invocations
+   get `CMAKE_C/CXX_COMPILER_LAUNCHER=ccache` when `ccache` is on `PATH`, and
+   `WORMHOLE_RUNTIME_CHECKS=ON|OFF` from `-Pwormhole.runtimeChecks` (default on): OFF compiles
+   the transpiled code without Clearwing's null / cast / bounds checks and line numbers.
 6. `deploy` (nxlink `--server`) and `ryujinx` (`ryujinxPath` from `local.properties`).
 
 `wormhole.buildRoot` (gradle.properties) defaults to `~/build/FTL_switch`; the Gradle build dir of
@@ -69,24 +73,30 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
 - Switch post-link step: `tools/patch_ryujinx_mrs.py` rewrites libgcc's guarded GCS / SME
   instructions (`mrs gcspr_el0`, `gcspopm`, `mrs/msr tpidr2_el0`, `smstop`; dead code on hardware)
   so Ryujinx's JIT can translate C++ exception unwinding; see `docs/RUNTIME_GAPS.md`.
-- GC thresholds are overridden with `-D` in `CMakeLists.txt` (`GC_HEAP_THRESHOLD` 384 MiB,
-  `GC_HEAP_OOM_THRESHOLD` 1 GiB, `GC_MEM_THRESHOLD` 64 MiB); the Clearwing defaults assume gigabytes.
-  Past `GC_HEAP_THRESHOLD` the runtime collects on *every* allocation, so the live heap must stay
-  well below it.
+- GC thresholds are overridden with `-D` in `CMakeLists.txt` (`GC_HEAP_THRESHOLD` 768 MiB,
+  `GC_HEAP_OOM_THRESHOLD` 1.5 GiB, `GC_MEM_THRESHOLD` 64 MiB); the Clearwing defaults assume
+  gigabytes. Past `GC_HEAP_THRESHOLD` the runtime collects on *every* allocation, so the heap
+  (live objects plus the ones still awaiting the sweep, below) must stay well below it; play
+  peaks at ~300 MiB.
+- Sweep: the runtime's collection thread only runs finalizers and hands collected objects to
+  `wormholePendingFree`; `SwitchNative.update()` erases and deletes them on the game thread with
+  `wormholeSweepPending(3 ms)` every frame (patch in `switch/build.gradle.kts`, reasons in
+  `docs/RUNTIME_GAPS.md`). The `perf:` line shows `sweep` ms/frame and the `pending` count.
 - GC statistics: `patchClearwingRuntime` (`switch/build.gradle.kts`) adds `wormholeGcCount`,
   `wormholeGcNanos`, `wormholeGcMaxNanos`, `wormholeGcAllocations` and `wormholeObjectCount()` to
   `Clearwing.cpp` (the runtime's own GC prints sit behind `#if false`). `SwitchNative.cpp` turns
-  them into one `perf:` line every 5 s in `log.txt` on both targets: frames and fps, average and
+  them into one `perf:` line every 5 s in `log.txt` on both targets: `t=` seconds since the
+  first frame, frames and fps, average and
   worst frame time, the average split `update` (game logic) / `render` / `swap` (vsync wait +
-  `appletMainLoop`) per frame (`SwitchNative.perfFrameParts` from the game loop), GC runs /
-  total / worst time, heap MiB, live objects, allocations, then draw calls, GL buffer uploads and
+  `appletMainLoop`) / `sweep` per frame (`SwitchNative.perfFrameParts` from the game loop), GC
+  runs / total / worst time and objects `pending` deletion, heap MiB, live objects, allocations,
+  then draw calls, GL buffer uploads and
   the time spent inside `glBufferData`/`glDraw*` per frame (counted in the `GL11`/`GL30` shims)
   and `RandomAccessFile` reads / KB / ms (jdk-extras, i.e. `ftl.dat` reads). A `perf: startup io`
   line gives the reads before the first frame and `SwitchGameContainer` logs `game.init`'s
   duration. Read them before touching a GC knob or guessing at a stall. The same patch step
-  rewrites `Clearwing.h` so `pushStackFrame`/`popStackFrame` reset a frame's exception depth,
-  makes the runtime's collection thread erase collected objects in chunks under one lock and,
-  on the Switch, pins that thread to core 2 (`docs/RUNTIME_GAPS.md`).
+  rewrites `Clearwing.h` so `pushStackFrame`/`popStackFrame` reset a frame's exception depth
+  and moves the object sweep to the game thread (`docs/RUNTIME_GAPS.md`).
 
 ## Platform layer (`switch/src/main`)
 
@@ -108,6 +118,11 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
 - `SwitchPlatform`: data under `sdmc:/switch/wormhole` (desktop: `./sdmc/switch/wormhole`), touch UI
   on, save transfer through the fixed `continue.sav` next to the data.
 - `NativeLogSink`: engine `Log` → `SwitchNative.log` (stdout / nxlink + `log.txt`).
+- `NativePngImageData`: the `ImageDataFactory` provider installed by the launcher; decodes PNGs
+  with stb_image (`third_party/stb`, PNG only) through inline natives and writes the
+  power-of-two-padded, alpha-premultiplied, edge-replicated RGBA buffer in one native pass.
+  It implements the engine's `PreparedImageData` marker so `TextureLoader` skips its own
+  per-pixel passes (which ran through `ByteBuffer` calls in transpiled code, seconds per screen).
 - `org.lwjgl.*` stand-ins: `GL11/GL12/GL20/GL30`, `AL10/AL11/ALC10`, `BufferUtils`, `MemoryUtil`,
   `GLFW` constants, `Platform` — inline Clearwing natives over glad / openal-soft;
   `NativeBuffers.address()` gives LWJGL's "address + position" pointer and keeps null buffers safe.

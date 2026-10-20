@@ -32,6 +32,8 @@ with Clearwing VM. The approved phase plan and its gates are in
   objects, allocations; every 5 s on both targets) before changing a GC threshold or blaming a
   stall on anything. `-Pwormhole.desktopBuildType=Release` gives host timings comparable to the
   NRO; the default desktop build is Debug (-O0) and is not a performance reference.
+  `-Pwormhole.runtimeChecks=false` removes Clearwing's value checks: measure before making it
+  the default, and never ship it without saying so in the READMEs.
 - Keep `:engine:test` green (`./gradlew :engine:test`, reads the Steam `ftl.dat`); add a JVM test
   next to `tests/engine/kotlin` for every parser or data-format fix that can be checked without GL.
 - Record every engine source change (files under `xyz.znix`, `net.vhati`, `org.newdawn`) in

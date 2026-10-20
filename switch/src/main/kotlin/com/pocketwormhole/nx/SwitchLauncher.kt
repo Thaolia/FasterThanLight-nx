@@ -62,6 +62,7 @@ object SwitchLauncher {
     private fun installPlatform() {
         PlatformSpecific.install(SwitchPlatform)
         XmlParsers.readerFactory = KXmlReaderFactory.INSTANCE
+        org.newdawn.slick.opengl.ImageDataFactory.setProvider { NativePngImageData() }
 
         val romfs = SwitchNative.romfsRoot()
         XftlResources.opener = { path: String -> openResource(romfs, path) }

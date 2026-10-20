@@ -139,38 +139,82 @@ fun patchClearwingRuntime(srcDir: File) {
             "    }\n" +
             "    running = false;",
         "static void collectionThreadFunc(jcontext ctx) {\n    static std::vector<jobject> collected;\n\n    attachThread(ctx);\n" to
-            "#ifdef __SWITCH__\n" +
-            "extern \"C\" uint32_t svcSetThreadCoreMask(uint32_t handle, int32_t preferredCore, uint32_t affinityMask);\n" +
-            "#endif\n" +
-            "static void collectionThreadFunc(jcontext ctx) {\n    static std::vector<jobject> collected;\n\n    attachThread(ctx);\n" +
-            "#ifdef __SWITCH__\n" +
-            "    // Wormhole NX: libnx starts threads on their creator's core, so freeing a collection's million\n" +
-            "    // objects ran time-sliced against the game thread on core 0 and fought it for the allocator\n" +
-            "    // lock: a second per frame for minutes after every collection. Core 2 is free for applications.\n" +
-            "    svcSetThreadCoreMask(0xFFFF8000u /* CUR_THREAD_HANDLE */, 2, 1u << 2);\n" +
-            "#endif\n",
+            "// Wormhole NX: collected objects are erased and deleted by the game thread in budgeted slices\n" +
+            "// (wormholeSweepPending, called every frame by SwitchNative.cpp) instead of by this thread.\n" +
+            "// Freeing a collection's million objects from another thread fought the game thread (and the GL\n" +
+            "// driver) for newlib's single malloc lock on the Switch: every allocation waited for a cross-core\n" +
+            "// handoff, a second per frame for a minute after each collection, whatever core this thread used.\n" +
+            "static std::vector<jobject> wormholePendingFree;\n" +
+            "static std::mutex wormholePendingLock;\n" +
+            "extern \"C\" int64_t wormholePendingCount() {\n" +
+            "    std::lock_guard lock(wormholePendingLock);\n" +
+            "    return (int64_t) wormholePendingFree.size();\n" +
+            "}\n" +
+            "/// Game thread only, outside runGC: erases and deletes pending objects for about budgetNanos.\n" +
+            "extern \"C\" void wormholeSweepPending(int64_t budgetNanos) {\n" +
+            "    auto start = std::chrono::steady_clock::now();\n" +
+            "    jobject batch[256];\n" +
+            "    while (true) {\n" +
+            "        int n = 0;\n" +
+            "        {\n" +
+            "            std::lock_guard lock(wormholePendingLock);\n" +
+            "            while (n < 256 && !wormholePendingFree.empty()) {\n" +
+            "                batch[n++] = wormholePendingFree.back();\n" +
+            "                wormholePendingFree.pop_back();\n" +
+            "            }\n" +
+            "        }\n" +
+            "        if (n == 0)\n" +
+            "            return;\n" +
+            "        objectsLock.lock();\n" +
+            "        for (int i = 0; i < n; i++)\n" +
+            "            objects->erase(batch[i]);\n" +
+            "        objectsLock.unlock();\n" +
+            "        for (int i = 0; i < n; i++) {\n" +
+            "            jobject obj = batch[i];\n" +
+            "            heapUsage -= ((jclass) obj->clazz)->size + (int64_t) sizeof(ObjectMonitor);\n" +
+            "            delete (ObjectMonitor *) obj->monitor;\n" +
+            "            memset(obj, 0, sizeof(java_lang_Object));\n" +
+            "            obj->gcMark = GC_MARK_DESTROYED;\n" +
+            "            obj->clazz = 1;\n" +
+            "            obj->vtable = 2;\n" +
+            "            obj->monitor = 3;\n" +
+            "            delete[] (char *) obj;\n" +
+            "        }\n" +
+            "        if (std::chrono::steady_clock::now() - start > std::chrono::nanoseconds(budgetNanos))\n" +
+            "            return;\n" +
+            "    }\n" +
+            "}\n" +
+            "static void collectionThreadFunc(jcontext ctx) {\n    static std::vector<jobject> collected;\n\n    attachThread(ctx);\n",
         "                for (jobject obj : collected) {\n" +
         "                    objectsLock.lock();\n" +
         "                    objects->erase(obj);\n" +
         "                    objectsLock.unlock();\n\n" +
-        "                    heapUsage -= " to
-            "                // Wormhole NX: erase in chunks under one lock each, with a safepoint between chunks. One\n" +
-            "                // lock per object crawled against the allocating thread on the Switch (frames of over a\n" +
-            "                // second for a minute after each collection) and runGC had to wait for the whole batch.\n" +
-            "                // Objects already marked COLLECTED/FINALIZED are skipped by the sweep, so a collection\n" +
-            "                // between chunks cannot re-collect them.\n" +
-            "                for (size_t chunk = 0; chunk < collected.size(); chunk += 512) {\n" +
-            "                    size_t chunkEnd = chunk + 512 < collected.size() ? chunk + 512 : collected.size();\n" +
-            "                    objectsLock.lock();\n" +
-            "                    for (size_t i = chunk; i < chunkEnd; i++)\n" +
-            "                        objects->erase(collected[i]);\n" +
-            "                    objectsLock.unlock();\n" +
-            "                    SAFEPOINT();\n" +
+        "                    heapUsage -= ((jclass) obj->clazz)->size + (int64_t) sizeof(ObjectMonitor);\n\n" +
+        "                    delete (ObjectMonitor *) obj->monitor;\n\n" +
+        "                    memset(obj, 0, sizeof(java_lang_Object)); // Erase collected objects to make memory bugs easier to catch\n" +
+        "                    obj->gcMark = GC_MARK_DESTROYED;\n" +
+        "                    obj->clazz = 1;\n" +
+        "                    obj->vtable = 2;\n" +
+        "                    obj->monitor = 3;\n\n" +
+        "                    delete[] (char *) obj;\n" +
+        "                }\n\n" +
+        "                collected.clear();" to
+            "                // Wormhole NX: handed to the game thread, see wormholeSweepPending above.\n" +
+            "                {\n" +
+            "                    std::lock_guard lock(wormholePendingLock);\n" +
+            "                    wormholePendingFree.insert(wormholePendingFree.end(), collected.begin(), collected.end());\n" +
             "                }\n" +
-            "                for (jobject obj : collected) {\n" +
-            "                    heapUsage -= ",
+            "                collected.clear();",
+        // Stale stack slots may still point at objects awaiting the sweep; they must not be marked live.
+        "                const auto obj = frame.frame[j].o;\n                if (objects->contains(obj))\n" to
+            "                const auto obj = frame.frame[j].o;\n                if (objects->contains(obj) && obj->gcMark >= GC_MARK_START) // Wormhole NX: not objects awaiting wormholeSweepPending\n",
     ))
     patchFile(File(srcDir, "Clearwing.h"), listOf(
+        // Config.h defines USE_VALUE_CHECKS / USE_LINE_NUMBERS as true or false, but the macros test
+        // them with #ifdef, so the checks were always compiled in. Test the value instead so that
+        // -DUSE_VALUE_CHECKS=0 -DUSE_LINE_NUMBERS=0 (CMake option WORMHOLE_RUNTIME_CHECKS) work.
+        "#ifdef USE_VALUE_CHECKS" to "#if USE_VALUE_CHECKS",
+        "#ifdef USE_LINE_NUMBERS" to "#if USE_LINE_NUMBERS",
         "    assertm(frameRef->exceptionFrameDepth == 0, \"Exception frame was not popped\");" to
             "    frameRef->exceptionFrameDepth = 0; // Wormhole NX: a try block that returns leaves its frame pushed (docs/RUNTIME_GAPS.md)",
         "    assertm(ctx->frames[ctx->stackDepth - 1].exceptionFrameDepth == 0, \"Exception frame was not popped\");" to
@@ -206,6 +250,7 @@ val transpile by tasks.registering {
         }
         patchClearwingRuntime(File(distDir, "src"))
         copy { from("src/main/cpp"); into(File(distDir, "src/native")) }
+        copy { from(rootProject.file("third_party/stb")); into(File(distDir, "src/native/stb")) }
         copy { from("CMakeLists.txt", "icon.jpg"); into(distDir) }
         copy { from("tools"); into(File(distDir, "tools")) }
         copy { from("src/main/romfs"); into(File(distDir, "romfs")) }
@@ -224,12 +269,24 @@ val transpile by tasks.registering {
 val desktopBuildType: String = providers.gradleProperty("wormhole.desktopBuildType").getOrElse("Debug")
 val desktopBuildDir: String = if (desktopBuildType == "Debug") "build-desktop" else "build-desktop-${desktopBuildType.lowercase()}"
 
+// ccache, when installed, fronts both the host compiler and devkitA64's: a change to Clearwing.h or
+// to a compile definition recompiles all ~2400 generated files, and most of them come back identical.
+val ccache: File? = (System.getenv("PATH") ?: "").split(File.pathSeparator).map { File(it, "ccache") }.firstOrNull { it.canExecute() }
+val cmakeLauncher: String = if (ccache != null) "-DCMAKE_C_COMPILER_LAUNCHER=${ccache.absolutePath} -DCMAKE_CXX_COMPILER_LAUNCHER=${ccache.absolutePath}" else ""
+
+// -Pwormhole.runtimeChecks=false compiles the transpiled code without Clearwing's null / cast /
+// array-bounds checks and line-number bookkeeping (CMake option WORMHOLE_RUNTIME_CHECKS; the
+// runtime patch below makes the macros honour it). Faster, but a Java null dereference then
+// crashes instead of throwing. Measure before changing the default.
+val runtimeChecks: String = if (providers.gradleProperty("wormhole.runtimeChecks").getOrElse("true") == "false") "OFF" else "ON"
+val cmakeOptions: String = "$cmakeLauncher -DWORMHOLE_RUNTIME_CHECKS=$runtimeChecks"
+
 val runDesktop by tasks.registering {
     group = "switch"
     description = "Build the transpiled project for the host (SDL2 + OpenGL) and run it"
     dependsOn(transpile)
     doLast {
-        bash(cppDir, "cmake -S . -B $desktopBuildDir -G Ninja -DCMAKE_BUILD_TYPE=$desktopBuildType && cmake --build $desktopBuildDir -j8")
+        bash(cppDir, "cmake -S . -B $desktopBuildDir -G Ninja -DCMAKE_BUILD_TYPE=$desktopBuildType $cmakeOptions && cmake --build $desktopBuildDir -j8")
         bash(cppDir, "./$desktopBuildDir/$appName")
     }
 }
@@ -241,7 +298,7 @@ val nro by tasks.registering {
     doLast {
         bash(
             cppDir,
-            "cmake -S . -B build-switch -G Ninja -DCMAKE_BUILD_TYPE=Release --toolchain $devkitPro/cmake/Switch.cmake && cmake --build build-switch -j8",
+            "cmake -S . -B build-switch -G Ninja -DCMAKE_BUILD_TYPE=Release $cmakeOptions --toolchain $devkitPro/cmake/Switch.cmake && cmake --build build-switch -j8",
             mapOf("DEVKITPRO" to devkitPro, "APP_TITLE" to appTitle, "APP_AUTHOR" to appAuthor, "APP_VERSION" to version.toString()),
         )
         println("NRO: $cppDir/build-switch/$appName.nro")

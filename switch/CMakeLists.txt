@@ -15,6 +15,13 @@ if(NINTENDO_SWITCH)
 endif()
 
 add_executable(${PROJECT_NAME} ${VM_SOURCES})
+# Clearwing's null / cast / array-bounds checks and per-statement line numbers. OFF compiles them
+# out (the transpile step patches Clearwing.h so these values are honoured); a Java null
+# dereference then crashes instead of throwing. See docs/RUNTIME_GAPS.md.
+option(WORMHOLE_RUNTIME_CHECKS "Clearwing value checks and line numbers in the transpiled code" ON)
+if(NOT WORMHOLE_RUNTIME_CHECKS)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE USE_VALUE_CHECKS=0 USE_LINE_NUMBERS=0)
+endif()
 target_include_directories(${PROJECT_NAME} PRIVATE src include src/native)
 target_compile_options(${PROJECT_NAME} PRIVATE
     $<$<COMPILE_LANGUAGE:CXX>:-Wno-volatile>
@@ -22,9 +29,12 @@ target_compile_options(${PROJECT_NAME} PRIVATE
 )
 # Clearwing GC thresholds (bytes). The defaults assume a desktop with gigabytes of RAM; the Switch
 # gives an application ~3.2 GB, so collect early and fail loudly well before the OS refuses memory.
+# Collected objects are freed by the game thread in slices (see patchClearwingRuntime), so the
+# heap stays above the live size for some seconds after a collection: keep the "collect on every
+# allocation" threshold well above the ~300 MB peaks seen in play.
 target_compile_definitions(${PROJECT_NAME} PRIVATE
-    GC_HEAP_THRESHOLD=402653184
-    GC_HEAP_OOM_THRESHOLD=1073741824
+    GC_HEAP_THRESHOLD=805306368
+    GC_HEAP_OOM_THRESHOLD=1610612736
     GC_MEM_THRESHOLD=67108864
 )
 

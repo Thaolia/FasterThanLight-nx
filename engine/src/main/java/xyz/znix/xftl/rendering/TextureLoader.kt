@@ -68,6 +68,10 @@ object TextureLoader {
         // either way). No-op on desktop, where limit == capacity.
         buf.limit(buf.capacity())
 
+        // A native decoder may have done the two passes below while writing
+        // the pixels (Switch port, see PreparedImageData).
+        val prepared = imageData is org.newdawn.slick.opengl.PreparedImageData
+
         // Premultiply the RGB channels by alpha. Linear filtering averages a
         // pixel's neighbours, and fully-transparent pixels have meaningless
         // RGB values (the PNGs keep their colour there - some black, some
@@ -76,7 +80,7 @@ object TextureLoader {
         // data is correct; the image shader divides the alpha back out after
         // sampling, so 1:1 nearest draws are restored to their original
         // values. See image_rect_frag.glsl.
-        if (hasAlpha) {
+        if (hasAlpha && !prepared) {
             var off = 0
             val size = buf.capacity()
             while (off + 4 <= size) {
@@ -99,7 +103,7 @@ object TextureLoader {
         // pills' caps, whose rounded ends sit against the pad). Left/top
         // edges are texture edges and already clamp cleanly. Nearest
         // sampling never touches the padding, so 1:1 draws are unaffected.
-        run {
+        if (!prepared) {
             val texWidth = imageData.texWidth
             val texHeight = imageData.texHeight
             val bpp = if (hasAlpha) 4 else 3

@@ -16,7 +16,7 @@ Games ; ce projet n'est ni affilié ni approuvé par eux.
 | 1. « Hello Switch » : Kotlin → Clearwing VM → C++ → NRO, contexte GL 4.3 core, tactile/manette, E/S sdmc | fait |
 | 2. Moteur extrait dans un module JVM pur `engine/` | fait |
 | 3. Trous du runtime (`java.nio.file`, `RandomAccessFile`, parseur SAX…) + transpilation complète sur desktop | fait : un script sur le build desktop atteint le hangar, lance une partie et combat un pirate (voir docs/TESTPLAN.md) |
-| 4. Couche plateforme Switch (EGL/GL, OpenAL, tactile + curseur manette, swkbd, romfs) | **tourne sur une vraie Switch 1 (Atmosphère, mode application) : menu à 60 fps, hangar et combat accessibles, curseur manette confirmé ; cadence en vol et blocages après GC en cours d'analyse avec la ligne `perf:` de `log.txt`** |
+| 4. Couche plateforme Switch (EGL/GL, OpenAL, tactile + curseur manette, swkbd, romfs) | **tourne sur une vraie Switch 1 (Atmosphère, mode application) : menu à 60 fps, hangar et combat jouables, curseur manette confirmé ; les blocages d'une minute après chaque GC ont disparu avec le balayage sur le thread du jeu (retour utilisateur) ; cadence en vol (20 à 25 fps) et écrans à effets restent à optimiser avec la ligne `perf:` de `log.txt`** |
 | 5. Jouabilité complète, mods, export/import `continue.sav` | à faire |
 
 ## Comment ça marche
@@ -43,6 +43,12 @@ Prérequis (Linux / WSL2) :
   (openal-soft est bâti avec son backend SDL2, donc SDL2 est aussi lié sur la Switch)
 - libffi cross-compilée pour la Switch dans `$DEVKITPRO/portlibs/switch` (voir docs/ARCHITECTURE.md)
 - hôte : cmake ≥ 3.22, ninja, rsync, paquets de développement SDL2, zziplib, libffi (cible desktop)
+- optionnel : `ccache` ; s'il est dans le `PATH`, le build Gradle le passe à CMake comme lanceur de
+  compilation pour l'hôte et pour le compilateur Switch (sinon un changement de header ou de flag
+  recompile les ~2400 fichiers générés)
+- `-Pwormhole.runtimeChecks=false` compile sans les vérifications null / cast / bornes ni les
+  numéros de ligne de Clearwing (plus rapide ; un déréférencement null Java plante alors au lieu
+  de lever une exception)
 - `wormhole.buildRoot` dans `gradle.properties` : emplacement du projet C++ transpilé et des builds
   CMake. À garder sur un système de fichiers local rapide (pas `/mnt/c` sous WSL2).
 

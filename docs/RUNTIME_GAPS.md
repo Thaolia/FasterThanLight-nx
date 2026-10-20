@@ -88,16 +88,21 @@ sync with what it prints.
   after the batch. `gcAlloc` takes the same lock on every allocation. On the Switch the lock
   ping-pong between the two threads made the game thread crawl at 1.2 s per frame for about a
   minute after each collection (the `perf:` line showed heap and object counts falling with
-  `gc 0 runs`), and a collection requested meanwhile had to wait for the whole batch. The patch
-  erases in chunks of 512 under one lock and reaches a safepoint between chunks; the sweep skips
-  objects already marked `COLLECTED`/`FINALIZED`, so a collection between chunks is safe.
-  With that patch the object count dropped instantly but the heap still fell at ~7 MB per 5 s
-  with frames of about a second for 90 s: the per-object `delete` (object + `ObjectMonitor`)
-  was now the slow part. libnx starts `std::thread`s on their creator's core, so the collector
-  was time-sliced against the game thread on core 0 and every allocator-lock handoff cost a
-  scheduler round trip. The patch pins the collection thread to core 2
-  (`svcSetThreadCoreMask`, declared inline so `Clearwing.cpp` needs no libnx header); cores
-  0 to 2 belong to the application.
+  `gc 0 runs`), and a collection requested meanwhile had to wait for the whole batch. Erasing in
+  chunks under one lock made the object count drop at once, but the heap still fell at ~7 MB per
+  5 s with frames of about a second for 90 s, and pinning the thread to core 2 changed nothing:
+  during the drain *everything* on the game thread was 20 to 40 times slower, including the
+  time inside `glBufferData`/`glDraw*` (400 ms instead of 10 ms per frame for the same calls).
+  The shared resource is newlib's single malloc lock: a million `free`s on one thread against
+  the allocations of the game and of the GL driver on the other, each contended handoff a
+  cross-core scheduler round trip (~100 µs). The patch therefore leaves finalization on the
+  collection thread, which only appends the batch to `wormholePendingFree`, and the game thread
+  erases and deletes pending objects itself for ~3 ms per frame (`wormholeSweepPending`, called
+  from `SwitchNative.update()`): no thread ever frees while another allocates. Objects awaiting
+  the sweep keep their `FINALIZED` mark inside the object set, so the GC's stack scan is patched
+  to ignore marks below `GC_MARK_START` (a stale stack slot must not resurrect them) and the
+  sweep already skips them; a collection may run between slices. `GC_HEAP_THRESHOLD` was raised
+  to 768 MiB because the heap now stays above the live size until the pending list drains.
 
 ## Ryujinx (1.1.1375) and GCC 16's unwinder
 
@@ -132,6 +137,17 @@ sync with what it prints.
   With the runtime patch above the leak is contained to the method itself; a `break`/`continue`
   variant inside a live method would still land later exceptions in a finished handler (none
   found by the scan in `docs/TESTPLAN.md`). Re-run that scan after any Clearwing upgrade.
+
+- `useValueChecks` / `useLineNumbers` in `switch.json` have no effect: `Config.h` turns them into
+  `#define USE_VALUE_CHECKS true|false`, but `Clearwing.h` tests the macros with `#ifdef`, so
+  `NULL_CHECK`, `CHECK_CAST`, `ARRAY_ACCESS` bounds checks and the per-statement
+  `frameRef->lineNumber` store are always compiled in. `:switch:transpile` rewrites those
+  `#ifdef`s to `#if`, and the CMake option `WORMHOLE_RUNTIME_CHECKS=OFF`
+  (`-Pwormhole.runtimeChecks=false`) defines both as 0. Without the checks a Java null
+  dereference, bad cast or out-of-bounds index is undefined behaviour (a crash on the Switch,
+  no exception, no stack trace) instead of an exception the game loop could survive; the engine
+  catches none of those exceptions on purpose, so the only behavioural difference is in bugs.
+  Measure the gain on the desktop Release build before changing the default.
 
 - The bytecode visitor is ASM7: JVM 17 class files with `PermittedSubclasses` (Kotlin `sealed` on
   `jvmTarget 17`) abort with "PermittedSubclasses requires ASM9". Kotlin in `engine` and `switch`

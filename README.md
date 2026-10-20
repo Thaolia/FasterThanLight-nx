@@ -18,7 +18,7 @@ Version française : [README.fr.md](README.fr.md).
 | 1. "Hello Switch": Kotlin → Clearwing VM → C++ → NRO, GL 4.3 core context, touch/pad, sdmc I/O | done |
 | 2. Engine extracted into a pure-JVM `engine/` module | done |
 | 3. Runtime gaps (`java.nio.file`, `RandomAccessFile`, SAX parser...) + full transpile on desktop | done: scripted desktop run reaches the hangar, starts a run and fights a pirate (see docs/TESTPLAN.md) |
-| 4. Switch platform layer (EGL/GL, OpenAL, touch + controller cursor, swkbd, romfs) | **runs on a real Switch 1 (Atmosphère, application mode): menu at 60 fps, hangar and combat reachable, controller cursor confirmed; in-flight frame rate and post-GC stalls under investigation with the `perf:` line in `log.txt`** |
+| 4. Switch platform layer (EGL/GL, OpenAL, touch + controller cursor, swkbd, romfs) | **runs on a real Switch 1 (Atmosphère, application mode): menu at 60 fps, hangar and combat playable, controller cursor confirmed; the minute-long post-GC stalls are gone since the game-thread sweep (user report), in-flight frame rate (20 to 25 fps) and effect-heavy screens still to optimise with the `perf:` line in `log.txt`** |
 | 5. Full playability, mods, `continue.sav` export/import | pending |
 
 ## How it works
@@ -45,6 +45,11 @@ Prerequisites (Linux / WSL2):
   (openal-soft is built with its SDL2 backend, so SDL2 is linked on the Switch too)
 - libffi cross-built for the Switch into `$DEVKITPRO/portlibs/switch` (see docs/ARCHITECTURE.md)
 - host: cmake ≥ 3.22, ninja, rsync, SDL2, zziplib, libffi development packages (desktop target)
+- optional: `ccache`; when it is on `PATH` the Gradle build passes it to CMake as the compiler
+  launcher for both the host and the Switch compilers (a header or flag change otherwise
+  recompiles all ~2400 generated files)
+- `-Pwormhole.runtimeChecks=false` builds without Clearwing's null / cast / bounds checks and
+  line numbers (faster; a Java null dereference then crashes instead of throwing)
 - `wormhole.buildRoot` in `gradle.properties`: where the transpiled C++ project and CMake build
   trees go. Keep it on a fast local filesystem.
 
