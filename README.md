@@ -18,7 +18,7 @@ Version française : [README.fr.md](README.fr.md).
 | 1. "Hello Switch": Kotlin → Clearwing VM → C++ → NRO, GL 4.3 core context, touch/pad, sdmc I/O | done |
 | 2. Engine extracted into a pure-JVM `engine/` module | done |
 | 3. Runtime gaps (`java.nio.file`, `RandomAccessFile`, SAX parser...) + full transpile on desktop | done: scripted desktop run reaches the hangar, starts a run and fights a pirate (see docs/TESTPLAN.md) |
-| 4. Switch platform layer (EGL/GL, OpenAL, touch + controller cursor, swkbd, romfs) | **runs on a real Switch 1 (Atmosphère, application mode): menu and a run reachable, sticks work; slow with music stutter under investigation (`perf:` line in `log.txt`); controller cursor drawn since this build, to be confirmed on hardware** |
+| 4. Switch platform layer (EGL/GL, OpenAL, touch + controller cursor, swkbd, romfs) | **runs on a real Switch 1 (Atmosphère, application mode): menu at 60 fps, hangar and combat reachable, controller cursor confirmed; in-flight frame rate and post-GC stalls under investigation with the `perf:` line in `log.txt`** |
 | 5. Full playability, mods, `continue.sav` export/import | pending |
 
 ## How it works

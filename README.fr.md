@@ -16,7 +16,7 @@ Games ; ce projet n'est ni affilié ni approuvé par eux.
 | 1. « Hello Switch » : Kotlin → Clearwing VM → C++ → NRO, contexte GL 4.3 core, tactile/manette, E/S sdmc | fait |
 | 2. Moteur extrait dans un module JVM pur `engine/` | fait |
 | 3. Trous du runtime (`java.nio.file`, `RandomAccessFile`, parseur SAX…) + transpilation complète sur desktop | fait : un script sur le build desktop atteint le hangar, lance une partie et combat un pirate (voir docs/TESTPLAN.md) |
-| 4. Couche plateforme Switch (EGL/GL, OpenAL, tactile + curseur manette, swkbd, romfs) | **tourne sur une vraie Switch 1 (Atmosphère, mode application) : menu et partie accessibles, sticks fonctionnels ; lent avec musique qui saccade, en cours d'analyse (ligne `perf:` dans `log.txt`) ; curseur manette dessiné depuis cette version, à confirmer sur console** |
+| 4. Couche plateforme Switch (EGL/GL, OpenAL, tactile + curseur manette, swkbd, romfs) | **tourne sur une vraie Switch 1 (Atmosphère, mode application) : menu à 60 fps, hangar et combat accessibles, curseur manette confirmé ; cadence en vol et blocages après GC en cours d'analyse avec la ligne `perf:` de `log.txt`** |
 | 5. Jouabilité complète, mods, export/import `continue.sav` | à faire |
 
 ## Comment ça marche

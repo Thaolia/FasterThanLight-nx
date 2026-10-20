@@ -102,8 +102,8 @@ logic, the ~500 `glBufferData` + draw calls, or the display; the post-GC minute 
 
 ## Manual checks still open
 
-- Controller cursor visible on the Switch (fixed in the desktop replay, not yet seen on hardware);
-  touch input on the Switch; both in Ryujinx (no controller configured there yet).
+- Controller cursor on the Switch: confirmed by the user on 2026-10-20 (left stick, A to click).
+  Touch input on the Switch not reported yet; both in Ryujinx (no controller configured there).
 - Frame stalls / music stutter on the Switch: collect the `perf:` lines in a run, then decide
   between GC thresholds, allocation hot spots or something else.
 - Save + Quit / CONTINUE across launches on the Switch build; `continue.sav` read by FTL 1.6.14 PC.
