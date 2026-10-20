@@ -101,6 +101,18 @@ val shrink by tasks.registering(JavaExec::class) {
     }
 }
 
+// Clearwing v3.1.3 ships one assertion that cannot hold: in runGC an unreachable object still
+// carries its previous (non-negative) mark, so `gcMark <= GC_MARK_COLLECTED` fails on the first
+// collection of any build with asserts enabled (CMAKE_BUILD_TYPE=Debug). Release builds define
+// NDEBUG and never see it. The intended check is the mark range.
+fun patchClearwingRuntime(clearwingCpp: File) {
+    val broken = "assert(obj->vtable > 10 && obj->gcMark <= GC_MARK_COLLECTED);"
+    val fixed = "assert(obj->vtable > 10 && obj->gcMark <= GC_MARK_END);"
+    val text = clearwingCpp.readText()
+    check(text.contains(broken) || text.contains(fixed)) { "Clearwing.cpp runGC assertion not found; runtime version changed?" }
+    clearwingCpp.writeText(text.replace(broken, fixed))
+}
+
 val transpile by tasks.registering {
     group = "switch"
     description = "Transpile the JVM classes to C++ with Clearwing and sync the C++ project into $cppDir"
@@ -117,6 +129,7 @@ val transpile by tasks.registering {
                 "--config", file("switch.json").absolutePath,
             ))
         }
+        patchClearwingRuntime(File(distDir, "src/Clearwing.cpp"))
         copy { from("src/main/cpp"); into(File(distDir, "src/native")) }
         copy { from("CMakeLists.txt", "icon.jpg"); into(distDir) }
         copy { from("src/main/romfs"); into(File(distDir, "romfs")) }

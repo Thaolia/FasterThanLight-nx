@@ -537,11 +537,15 @@ class ShipGenerator(val df: Datafile, val bp: BlueprintManager) {
     companion object {
         fun seedToString(sector: Int, difficulty: Difficulty, seed: Int): String {
             // Base64-encode the seed to make it less painful to type in
-            val bytes = ByteBuffer.allocate(6)
-            bytes.put(sector.toByte())
-            bytes.put(difficulty.ordinal.toByte())
-            bytes.putInt(seed)
-            return Base64.getEncoder().encodeToString(bytes.array()).trim('=')
+            // Plain byte array (big-endian seed): the Clearwing runtime's ByteBuffers have no array()
+            val bytes = ByteArray(6)
+            bytes[0] = sector.toByte()
+            bytes[1] = difficulty.ordinal.toByte()
+            bytes[2] = (seed ushr 24).toByte()
+            bytes[3] = (seed ushr 16).toByte()
+            bytes[4] = (seed ushr 8).toByte()
+            bytes[5] = seed.toByte()
+            return Base64.getEncoder().encodeToString(bytes).trim('=')
         }
     }
 }

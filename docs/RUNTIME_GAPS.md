@@ -19,6 +19,7 @@ sync with what it prints.
 | `java.util.regex` backed by RegExodus (not fully conformant) | 48 patterns | test in the transpiled desktop build |
 | `System.getProperty` → null except `os.name`/`line.separator`; `getenv` empty; `ProcessBuilder` non-functional | `FTLFinder`, `MainGame.findFtlDat` | acceptable (optional paths) |
 | `Runtime.addShutdownHook` no-op | Slipstream `DelayedDeleteHook` | acceptable |
+| `java.io.File.renameTo` always returns `false` (stub) | every "write temp file, then move" save path (profile, run save, `continue.sav`, imported saves) | jdk-extras `Files.move` calls `rename(2)` through an inline native first and only then falls back to copy + delete |
 | `java.time.Duration`, `java.util.stream.*` referenced by runtime classes themselves ("Failed to find owner" warnings) | — | warnings only |
 
 ## ProGuard lint results (2026-10-20, engine fully kept) and what was done
@@ -39,7 +40,40 @@ sync with what it prints.
 | `GL30.glShaderSource/glGetUniformLocation/glGetAttribLocation(int, CharSequence)`, `glVertexAttribPointer(..., long)`, `glDrawElements(..., long)`, `AL.createCapabilities` → `ALCapabilities` | engine rendering / `SoundStore` | LWJGL stand-ins completed |
 | `OutputStreamWriter(OutputStream, CharsetEncoder)`, `CharsetEncoder.reset()/canEncode(CharSequence)`, `StringBuffer.substring` | Slipstream `ModUtilities` (mod validation / text encoding helpers) | Slipstream is no longer force-kept: only what the engine reaches survives shrinking; re-check the lint if these reappear |
 
+## kXML2 SAX bridge (`com.pocketwormhole.nx.xml.KXmlSaxReader`)
+
+- SAX parsers report **no character data outside the root element**; kXML2's `nextToken()` does
+  report that whitespace (as `IGNORABLE_WHITESPACE` at depth 0). JDOM's `SAXHandler` buffers every
+  `characters()` call and flushes it into the *current element* on the next event, so forwarding
+  that whitespace made every vanilla file (comment on line 2, before `<FTL>`) fail with
+  "Ill-formed XML document (multiple root elements detected)". The bridge drops depth-0
+  whitespace and reports any other depth-0 text as a parse error.
+- An empty document (no root element) is a parse error too ("Premature end of file"), as with
+  JAXP: `SaveProfile.load` catches `JDOMException` and starts a fresh profile, whereas a root-less
+  `Document` only fails later with `IllegalStateException: Root element not set`.
+- A second root element must surface as a `JDOMParseException` (not a plain `JDOMException`):
+  `VanillaFileSource.openXML` and Slipstream rely on it to decide between the strict and the
+  sloppy parser. The bridge wraps JDOM's structural `SAXException`s into `SAXParseException`.
+- Verified on the JVM by `tests/engine/kotlin/xyz/znix/xftl/KXmlBridgeTest.kt`: the five main
+  vanilla data files serialize identically through JAXP and through the bridge.
+
+## Observed runtime behaviour
+
+- `Clearwing.cpp` v3.1.3 `runGC` asserts `obj->gcMark <= GC_MARK_COLLECTED` on every unreachable
+  object, which cannot hold (an unreachable object keeps its previous non-negative mark): any
+  build with assertions enabled aborts on its first collection. `:switch:transpile` rewrites the
+  assertion to the intended `<= GC_MARK_END` (`patchClearwingRuntime` in `switch/build.gradle.kts`);
+  Release builds (`NDEBUG`) never execute it.
+
 ## Observed transpiler behaviour
+
+- **`try { } catch (X) { } finally { }` on one try block is broken in v3.1.3**: the exception frames
+  are pushed in exception-table order (catch first, then the `any`/finally entry), and a throw
+  unwinds to the most recently pushed frame, so the finally handler runs first, pops both frames
+  and rethrows; the `catch` never executes and the exception escapes the method. Kotlin's
+  `use {}` behaves acceptably (its catch only records the exception), but any engine `catch` that
+  shares its try with a `finally` is dead on the Switch. Platform code avoids the pattern; engine
+  sites are listed in `docs/PORTING_NOTES.md` as they are found.
 
 - The bytecode visitor is ASM7: JVM 17 class files with `PermittedSubclasses` (Kotlin `sealed` on
   `jvmTarget 17`) abort with "PermittedSubclasses requires ASM9". Kotlin in `engine` and `switch`

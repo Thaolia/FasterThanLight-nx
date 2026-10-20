@@ -33,6 +33,10 @@ dependencies {
 
     testImplementation(kotlin("test"))
     testImplementation("junit:junit:4.13.2")
+    // The Switch XML stack, exercised on the JVM against the real game data: only the kXML2 bridge
+    // classes of jdk-extras (its java.* overrides would shadow the JDK on the compile classpath).
+    testImplementation(project(path = ":jdk-extras", configuration = "jvmBridge"))
+    testImplementation("net.sf.kxml:kxml2:2.3.0")
 }
 
 sourceSets {

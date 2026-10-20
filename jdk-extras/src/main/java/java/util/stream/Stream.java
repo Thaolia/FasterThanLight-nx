@@ -1,15 +1,10 @@
 package java.util.stream;
 
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.Iterator;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.BiConsumer;
 import java.util.function.BinaryOperator;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -17,211 +12,78 @@ import java.util.function.IntFunction;
 import java.util.function.Predicate;
 
 /**
- * Wormhole NX jdk-extras: an eager, list-backed replacement for java.util.stream.Stream covering
- * the operations the engine uses. Every intermediate operation materialises a new list, which is
- * fine for the small collections involved (systems, doors, hardpoints, mod entries).
+ * Wormhole NX jdk-extras: the java.util.stream.Stream interface (callers compiled against the JDK
+ * invoke it as an interface), implemented eagerly by {@link ListStream}.
  */
-public class Stream<T> {
-    private final List<T> items;
-
-    protected Stream(List<T> items) {
-        this.items = items;
+public interface Stream<T> {
+    static <T> Stream<T> fromCollection(Collection<? extends T> collection) {
+        return ListStream.fromCollection(collection);
     }
 
-    public static <T> Stream<T> fromCollection(Collection<? extends T> collection) {
-        return new Stream<T>(new ArrayList<T>(collection));
-    }
-
-    public static <T> Stream<T> fromList(List<T> list) {
-        return new Stream<T>(list);
+    static <T> Stream<T> fromList(List<T> list) {
+        return ListStream.fromList(list);
     }
 
     @SafeVarargs
-    public static <T> Stream<T> of(T... values) {
-        return new Stream<T>(new ArrayList<T>(Arrays.asList(values)));
+    static <T> Stream<T> of(T... values) {
+        return ListStream.of(values);
     }
 
-    public static <T> Stream<T> empty() {
-        return new Stream<T>(new ArrayList<T>());
+    static <T> Stream<T> empty() {
+        return ListStream.empty();
     }
 
-    public Stream<T> filter(Predicate<? super T> predicate) {
-        List<T> out = new ArrayList<T>();
-        for (T t : items) {
-            if (predicate.test(t)) {
-                out.add(t);
-            }
-        }
-        return new Stream<T>(out);
-    }
+    Stream<T> filter(Predicate<? super T> predicate);
 
-    public <R> Stream<R> map(Function<? super T, ? extends R> mapper) {
-        List<R> out = new ArrayList<R>(items.size());
-        for (T t : items) {
-            out.add(mapper.apply(t));
-        }
-        return new Stream<R>(out);
-    }
+    <R> Stream<R> map(Function<? super T, ? extends R> mapper);
 
-    public <R> Stream<R> flatMap(Function<? super T, ? extends Stream<? extends R>> mapper) {
-        List<R> out = new ArrayList<R>();
-        for (T t : items) {
-            Stream<? extends R> inner = mapper.apply(t);
-            if (inner != null) {
-                out.addAll(inner.items);
-            }
-        }
-        return new Stream<R>(out);
-    }
+    <R> Stream<R> flatMap(Function<? super T, ? extends Stream<? extends R>> mapper);
 
-    public Stream<T> distinct() {
-        return new Stream<T>(new ArrayList<T>(new LinkedHashSet<T>(items)));
-    }
+    Stream<T> distinct();
 
-    @SuppressWarnings("unchecked")
-    public Stream<T> sorted() {
-        List<T> out = new ArrayList<T>(items);
-        Collections.sort((List) out);
-        return new Stream<T>(out);
-    }
+    Stream<T> sorted();
 
-    public Stream<T> sorted(Comparator<? super T> comparator) {
-        List<T> out = new ArrayList<T>(items);
-        Collections.sort(out, comparator);
-        return new Stream<T>(out);
-    }
+    Stream<T> sorted(Comparator<? super T> comparator);
 
-    public Stream<T> peek(Consumer<? super T> action) {
-        for (T t : items) {
-            action.accept(t);
-        }
-        return this;
-    }
+    Stream<T> peek(Consumer<? super T> action);
 
-    public Stream<T> limit(long maxSize) {
-        int n = (int) Math.min(maxSize, items.size());
-        return new Stream<T>(new ArrayList<T>(items.subList(0, n)));
-    }
+    Stream<T> limit(long maxSize);
 
-    public Stream<T> skip(long n) {
-        int from = (int) Math.min(n, items.size());
-        return new Stream<T>(new ArrayList<T>(items.subList(from, items.size())));
-    }
+    Stream<T> skip(long n);
 
-    public void forEach(Consumer<? super T> action) {
-        for (T t : items) {
-            action.accept(t);
-        }
-    }
+    void forEach(Consumer<? super T> action);
 
-    public void forEachOrdered(Consumer<? super T> action) {
-        forEach(action);
-    }
+    void forEachOrdered(Consumer<? super T> action);
 
-    public <R, A> R collect(Collector<? super T, A, R> collector) {
-        A container = collector.supplier().get();
-        BiConsumer<A, ? super T> accumulator = collector.accumulator();
-        for (T t : items) {
-            accumulator.accept(container, t);
-        }
-        return collector.finisher().apply(container);
-    }
+    <R, A> R collect(Collector<? super T, A, R> collector);
 
-    public List<T> toList() {
-        return Collections.unmodifiableList(new ArrayList<T>(items));
-    }
+    List<T> toList();
 
-    public Object[] toArray() {
-        return items.toArray();
-    }
+    Object[] toArray();
 
-    public <A> A[] toArray(IntFunction<A[]> generator) {
-        return items.toArray(generator.apply(items.size()));
-    }
+    <A> A[] toArray(IntFunction<A[]> generator);
 
-    public T reduce(T identity, BinaryOperator<T> accumulator) {
-        T result = identity;
-        for (T t : items) {
-            result = accumulator.apply(result, t);
-        }
-        return result;
-    }
+    T reduce(T identity, BinaryOperator<T> accumulator);
 
-    public Optional<T> reduce(BinaryOperator<T> accumulator) {
-        if (items.isEmpty()) {
-            return Optional.empty();
-        }
-        T result = items.get(0);
-        for (int i = 1; i < items.size(); i++) {
-            result = accumulator.apply(result, items.get(i));
-        }
-        return Optional.of(result);
-    }
+    Optional<T> reduce(BinaryOperator<T> accumulator);
 
-    public Optional<T> min(Comparator<? super T> comparator) {
-        if (items.isEmpty()) {
-            return Optional.empty();
-        }
-        T best = items.get(0);
-        for (T t : items) {
-            if (comparator.compare(t, best) < 0) {
-                best = t;
-            }
-        }
-        return Optional.of(best);
-    }
+    Optional<T> min(Comparator<? super T> comparator);
 
-    public Optional<T> max(Comparator<? super T> comparator) {
-        if (items.isEmpty()) {
-            return Optional.empty();
-        }
-        T best = items.get(0);
-        for (T t : items) {
-            if (comparator.compare(t, best) > 0) {
-                best = t;
-            }
-        }
-        return Optional.of(best);
-    }
+    Optional<T> max(Comparator<? super T> comparator);
 
-    public long count() {
-        return items.size();
-    }
+    long count();
 
-    public boolean anyMatch(Predicate<? super T> predicate) {
-        for (T t : items) {
-            if (predicate.test(t)) {
-                return true;
-            }
-        }
-        return false;
-    }
+    boolean anyMatch(Predicate<? super T> predicate);
 
-    public boolean allMatch(Predicate<? super T> predicate) {
-        for (T t : items) {
-            if (!predicate.test(t)) {
-                return false;
-            }
-        }
-        return true;
-    }
+    boolean allMatch(Predicate<? super T> predicate);
 
-    public boolean noneMatch(Predicate<? super T> predicate) {
-        return !anyMatch(predicate);
-    }
+    boolean noneMatch(Predicate<? super T> predicate);
 
-    public Optional<T> findFirst() {
-        return items.isEmpty() ? Optional.<T>empty() : Optional.of(items.get(0));
-    }
+    Optional<T> findFirst();
 
-    public Optional<T> findAny() {
-        return findFirst();
-    }
+    Optional<T> findAny();
 
-    public Iterator<T> iterator() {
-        return items.iterator();
-    }
+    Iterator<T> iterator();
 
-    public void close() {
-    }
+    void close();
 }

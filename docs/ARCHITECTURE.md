@@ -88,18 +88,27 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
 - `SwitchNative.cpp`: Switch = EGL over `nwindowGetDefault()`, core 4.3 → 3.3, depth 24 / stencil 8,
   `gladLoadGL()`, `padUpdate` + `hidGetTouchScreenStates`, sticks, `appletMainLoop`; desktop = SDL2
   window, mouse = one finger, keyboard = pad buttons (Escape = Plus, Enter = A, Backspace = B,
-  Space = X, Tab = Y, arrows = D-pad) with libnx `HidNpadButton` bit positions.
+  Space = X, Tab = Y, arrows = D-pad) with libnx `HidNpadButton` bit positions. Desktop-only
+  verification aids: `WORMHOLE_DUMP_DIR=<dir>` writes frames 10/60/180/420/900/1800/3600 as
+  `frame_NNNN.ppm` (`glReadPixels` of the back buffer), and the frame count / average fps is
+  printed at shutdown.
 
 ## jdk-extras (what the Clearwing runtime lacks)
 
-`java.io.OutputStreamWriter` (+Charset ctor), `java.io.RandomAccessFile` (real, inline natives over
-`FILE*`), `java.nio.charset.Charset` (+`name()`), `java.nio.file.{Path (of→Paths), Paths, UnixPath,
-Files, StandardOpenOption, StandardCopyOption, FileVisitOption, *Exception}`,
+`java.io.{OutputStreamWriter (+Charset/+CharsetEncoder ctors), RandomAccessFile (real, inline
+natives over `FILE*`), FilterWriter}`, `java.nio.charset.{Charset (+name(), windows-1252,
+newEncoder), CharsetEncoder, *Exception}`, `java.nio.file.{Path (of→Paths), Paths, UnixPath, Files,
+StandardOpenOption, StandardCopyOption, FileVisitOption, *Exception}`,
 `java.nio.file.attribute.{BasicFileAttributes, FileAttribute, FileTime}`, `java.util.Collection`
-(+`stream()`), `java.util.stream.{Stream, Collector, Collectors}` (eager, list-backed),
-`org.xml.sax.**` (public-domain SAX2 interfaces), `javax.xml.XMLConstants`,
-`com.pocketwormhole.nx.xml.{KXmlSaxReader, KXmlReaderFactory}` (JDOM2 over kXML2 / XmlPull jars).
-Compiled with `-source 8` against the runtime minus the overridden classes as boot class path.
+(+`stream()`, `removeIf`), `java.util.Base64`, `java.util.logging.{Logger, Level}`,
+`java.util.stream.{Stream (interface), ListStream (eager), Collector, Collectors}`,
+`java.text.BreakIterator`, `java.lang.reflect.{Method (+getParameters), Parameter}`,
+`org.xml.sax.**` (public-domain SAX2 interfaces), `javax.xml.{XMLConstants, parsers.*,
+validation.*}` stubs, `com.pocketwormhole.nx.xml.{KXmlSaxReader, KXmlReaderFactory}` (JDOM2 over
+kXML2 / XmlPull jars). Compiled with `-source 8` against the runtime minus the overridden classes
+as boot class path. The `jvmBridge` configuration exposes only the `com.pocketwormhole.**` classes
+to `:engine` tests: the `java.*` overrides must never reach a JVM compile classpath, where they
+shadow the JDK (`Files.createTempDirectory` stops resolving).
 
 ## libffi for the Switch (one-time)
 

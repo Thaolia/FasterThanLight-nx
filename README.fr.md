@@ -50,7 +50,12 @@ Prérequis (Linux / WSL2) :
 ./gradlew :switch:runDesktop   # même C++ compilé pour l'hôte avec SDL2, puis lancé
 ./gradlew :switch:deploy       # nxlink --server vers une Switch sur le NetLoader du Homebrew Menu
 ./gradlew :switch:ryujinx      # lance le NRO dans Ryujinx (ryujinxPath dans local.properties)
+./gradlew :engine:test         # tests JVM contre le ftl.dat Steam (variable FTL_DAT pour le remplacer)
 ```
+
+Le binaire desktop (`<buildRoot>/WormholeNX/build-desktop/WormholeNX`) lit `ftl.dat` dans
+`sdmc/switch/wormhole/` à côté de lui (ou le chemin de `ProjectWormhole/ftl-path.txt`) ;
+`WORMHOLE_DUMP_DIR=<dossier>` enregistre quelques images rendues en PPM pour vérifier sans écran.
 
 Le port Android d'origine reste dans `app/` (activable avec `-PincludeAndroid=true`, nécessite un
 SDK Android) ; son README est dans [docs/ANDROID_README.md](docs/ANDROID_README.md).

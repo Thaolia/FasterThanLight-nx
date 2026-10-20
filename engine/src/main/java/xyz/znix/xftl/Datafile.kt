@@ -64,14 +64,17 @@ class VanillaDatafile(val underlyingFile: File) : IVanillaDatafile {
         // We used to read the data directly out of the stream, but this caused
         // lots and lots of syscalls, which wasn't great from a performance
         // standpoint.
-        val entryData = ByteBuffer.allocate(fileCount * ENTRY_SIZE)
-        fi.readFully(entryData.array())
+        // Read into arrays and wrap them: the Clearwing runtime's ByteBuffers are all direct and
+        // have no backing array (array() throws).
+        val entryBytes = ByteArray(fileCount * ENTRY_SIZE)
+        fi.readFully(entryBytes)
+        val entryData = ByteBuffer.wrap(entryBytes)
 
         val namesStart = entriesStart + fileCount * ENTRY_SIZE
         check(namesStart == fi.filePointer)
 
-        val nameData = ByteBuffer.allocate(nameSize)
-        fi.readFully(nameData.array())
+        val nameBytes = ByteArray(nameSize)
+        fi.readFully(nameBytes)
 
         for (i in 1..fileCount) {
             entryData.getInt() // The file name hash
@@ -81,7 +84,7 @@ class VanillaDatafile(val underlyingFile: File) : IVanillaDatafile {
 
             val nameOffset = read3byte(entryData)
 
-            val name = readStringNulTerm(nameData, nameOffset)
+            val name = readStringNulTerm(nameBytes, nameOffset)
 
             val offset = entryData.getInt()
             val compressedSize = entryData.getInt()
@@ -95,18 +98,18 @@ class VanillaDatafile(val underlyingFile: File) : IVanillaDatafile {
         }
     }
 
-    private fun readStringNulTerm(buf: ByteBuffer, position: Int): String {
+    private fun readStringNulTerm(bytes: ByteArray, position: Int): String {
         var count = 0
 
         while (true) {
-            val ch = buf.get(position + count)
+            val ch = bytes[position + count]
             if (ch == 0.toByte())
                 break
 
             count++
         }
 
-        return String(buf.array(), position, count, Charsets.UTF_8)
+        return String(bytes, position, count, Charsets.UTF_8)
     }
 
     private fun read3byte(buf: ByteBuffer): Int {

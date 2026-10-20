@@ -33,8 +33,23 @@ val extractClearwingRuntime by tasks.registering(Jar::class) {
     from(zipTree(transpiler.singleFile)) { include("java/**", "regexodus/**") }
 }
 
+// Consumed by :engine tests: the kXML2 SAX bridge alone. The java.* / javax.* / org.xml.sax
+// overrides must stay off a JVM compile classpath, where they would shadow the real JDK classes.
+val jvmBridge: Configuration by configurations.creating {
+    isCanBeConsumed = true
+    isCanBeResolved = false
+}
+
+val jvmBridgeJar by tasks.registering(Jar::class) {
+    description = "kXML2 SAX bridge classes only, loadable on a real JVM"
+    archiveClassifier.set("jvm")
+    destinationDirectory.set(layout.buildDirectory.dir("libs"))
+    from(sourceSets.main.get().output) { include("com/pocketwormhole/**") }
+}
+
 artifacts {
     add(clearwingRuntime.name, extractClearwingRuntime)
+    add(jvmBridge.name, jvmBridgeJar)
 }
 
 // javac resolves java.* types from the boot class path before the sources being compiled, so the

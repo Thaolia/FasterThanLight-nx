@@ -11,7 +11,7 @@ object NativeLogSink : Log.Sink {
         while (cause != null && depth < 4) {
             SwitchNative.log((if (depth == 0) "  " else "  caused by: ") + cause)
             for (frame in cause.stackTrace) {
-                SwitchNative.log("    at " + frame)
+                SwitchNative.log("    at " + frame.className + "." + frame.methodName + ":" + frame.lineNumber)
             }
             cause = cause.cause
             depth++

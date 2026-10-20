@@ -1,5 +1,9 @@
 package java.nio.file;
 
+/*JNI
+#include <cstdio>
+*/
+
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.ByteArrayOutputStream;
@@ -27,6 +31,10 @@ public final class Files {
     private Files() {
     }
 
+    private static native boolean rename0(String from, String to); /*
+        return rename(from, to) == 0;
+    */
+
     private static File f(Path path) {
         return new File(path.toString());
     }
@@ -52,7 +60,9 @@ public final class Files {
     }
 
     public static boolean isRegularFile(Path path, LinkOption... options) {
-        return f(path).isFile();
+        // The runtime's File.isFile() is !isDirectory(), true for missing files: check existence.
+        File file = f(path);
+        return file.exists() && !file.isDirectory();
     }
 
     public static boolean isDirectory(Path path, LinkOption... options) {
@@ -60,11 +70,11 @@ public final class Files {
     }
 
     public static boolean isReadable(Path path) {
-        return f(path).canRead();
+        return f(path).exists();
     }
 
     public static boolean isWritable(Path path) {
-        return f(path).canWrite();
+        return f(path).exists();
     }
 
     public static boolean isSameFile(Path a, Path b) {
@@ -161,7 +171,9 @@ public final class Files {
                 throw new IOException("Could not replace " + target);
             }
         }
-        if (from.renameTo(to)) {
+        // The Clearwing runtime's File.renameTo() always returns false; rename(2) keeps the move
+        // atomic (and a still-open writer keeps pointing at the moved file, as on a JVM).
+        if (rename0(from.getPath(), to.getPath())) {
             return target;
         }
         // Cross-device or unsupported rename: copy then delete.

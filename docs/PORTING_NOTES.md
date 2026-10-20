@@ -50,3 +50,15 @@ Keep this list current: it is the checklist for syncing with `upstream`
 | `xyz/znix/xftl/devutil/ConsoleCommand.kt` | each console command registration wrapped in try/catch (warning + skip) | parameter annotations are not retained by the Clearwing runtime, so commands relying on `@ParType` cannot be described; they must not abort startup |
 | `org.lwjgl.openal.AL.createCapabilities` (Android shim too) | returns an `ALCapabilities` like LWJGL | engine compiled against the LWJGL API |
 | `org.lwjgl.openal.AL10.alSourceUnqueueBuffers` (Android shim) | returns void, raises `AL_INVALID_VALUE` | same |
+| `xyz/znix/xftl/game/MainGame.java` `saveProfile()` | the temp file's `BufferedWriter` is closed before `Files.move` (the run save already did it that way) | upstream renamed the temp file while the writer still held the whole XML in its buffer, relying on POSIX rename-of-an-open-file semantics; with a copy-based move (the Clearwing runtime's `File.renameTo` is a stub) or a filesystem that refuses to rename open files, the profile came out empty and the next launch died on "Root element not set" |
+
+## Known Clearwing v3.1.3 hazard: `catch` + `finally` on one try (see docs/RUNTIME_GAPS.md)
+
+Engine sites where a `catch` shares its try with a `finally` (the catch is dead on the Switch):
+
+| Site | Impact |
+|---|---|
+| `com/jcraft/jorbis/VorbisFile.java` `VorbisFile(String)` | unused constructor (the engine streams from memory) |
+| `net/vhati/modmanager/core/ModUtilities.validateModFile` | mod validation report, not used by the game |
+| `net/vhati/modmanager/xml/JDOMModMetadataReader` | a broken mod `metadata.xml` would propagate its exception instead of being recorded; revisit when mods are tested |
+

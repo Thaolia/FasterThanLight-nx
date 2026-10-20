@@ -45,13 +45,18 @@ object SwitchLauncher {
         val game = MainGame(MainGame.CommandLineArgs())
         val input = SwitchInput()
         val container = SwitchGameContainer(game, input)
+        // No finally on this try: Clearwing v3.1.3 unwinds to the finally handler before the catch
+        // when both cover the same range (see docs/RUNTIME_GAPS.md), so the catch would never run.
+        var failure: Throwable? = null
         try {
             container.run()
         } catch (e: Throwable) {
-            Log.error("Fatal error, exiting", e)
-        } finally {
-            SwitchNative.shutdown()
+            failure = e
         }
+        if (failure != null) {
+            Log.error("Fatal error, exiting", failure)
+        }
+        SwitchNative.shutdown()
     }
 
     private fun installPlatform() {

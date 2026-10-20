@@ -19,8 +19,13 @@ with Clearwing VM. The approved phase plan and its gates are in
 - Keep Clearwing pinned to `com.thelogicmaster.clearwing-vm:transpiler:v3.1.3`; changing it is a
   decision for the user (master is a mid-refactor WIP).
 - Verify on the desktop target first (`:switch:runDesktop` runs under WSLg), then build the NRO.
+  Prove rendering with `WORMHOLE_DUMP_DIR=<dir>` frame dumps (PPM → PNG with `convert`, then look
+  at them), never with root-window screenshots (they fail under WSLg). Run the desktop binary
+  twice: the second launch must load what the first one saved.
   Report hardware/emulator results only after the user ran them; never claim the NRO works on a
   Switch without that evidence.
+- Keep `:engine:test` green (`./gradlew :engine:test`, reads the Steam `ftl.dat`); add a JVM test
+  next to `tests/engine/kotlin` for every parser or data-format fix that can be checked without GL.
 - Record every engine source change (files under `xyz.znix`, `net.vhati`, `org.newdawn`) in
   `docs/PORTING_NOTES.md` with the reason, so syncing with `upstream` stays mechanical.
 - Keep Java/Kotlin code free of `invokedynamic` beyond lambdas/string concat: no records, no
@@ -46,6 +51,7 @@ with Clearwing VM. The approved phase plan and its gates are in
 ./gradlew :switch:shrink        # ProGuard pass; warnings = runtime gaps
 ./gradlew :switch:transpile     # Clearwing → C++ project in ~/build/FTL_switch/WormholeNX
 ./gradlew :switch:runDesktop    # host build (SDL2/GL) and run; logs in <buildRoot>/WormholeNX/sdmc/switch/wormhole/log.txt
+./gradlew :engine:test          # JVM tests (ftl.dat index, Slipstream patcher, kXML2 bridge vs JAXP)
 ./gradlew :switch:nro           # Switch NRO (needs DEVKITPRO=/opt/devkitpro, libffi in portlibs)
 ./gradlew :switch:deploy        # nxlink to a Switch in NetLoader mode (user-driven)
 ./gradlew :switch:ryujinx       # needs ryujinxPath in local.properties (Windows path works from WSL2)
@@ -66,4 +72,4 @@ with Clearwing VM. The approved phase plan and its gates are in
 - What differs from upstream and why → `docs/PORTING_NOTES.md`.
 - Missing JDK APIs and Clearwing quirks → `docs/RUNTIME_GAPS.md`.
 - Upstream Android port usage → `docs/ANDROID_README.md`.
-- Engine internals: read the source under `app/src/main/java/xyz/znix/xftl` (until Phase 2 moves it).
+- Engine internals: read the source under `engine/src/main/java/xyz/znix/xftl`.

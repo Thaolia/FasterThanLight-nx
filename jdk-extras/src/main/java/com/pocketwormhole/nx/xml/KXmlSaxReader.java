@@ -139,13 +139,24 @@ public final class KXmlSaxReader implements XMLReader {
             }
             drive(parser, input.getSystemId());
         } catch (XmlPullParserException e) {
-            SAXParseException spe = new SAXParseException(e.getMessage(), null, input.getSystemId(),
-                    e.getLineNumber(), e.getColumnNumber(), e);
-            if (errorHandler != null) {
-                errorHandler.fatalError(spe);
-            }
-            throw spe;
+            throw fatal(new SAXParseException(e.getMessage(), null, input.getSystemId(),
+                    e.getLineNumber(), e.getColumnNumber(), e));
+        } catch (SAXParseException e) {
+            throw fatal(e);
+        } catch (SAXException e) {
+            // JAXP parsers report document structure problems (JDOM's "multiple root elements"
+            // check included) as parse errors; Slipstream relies on that to fall back to its
+            // sloppy parser for FTL's ill-formed XML files.
+            throw fatal(new SAXParseException(e.getMessage(), null, input.getSystemId(),
+                    parser.getLineNumber(), parser.getColumnNumber(), e));
         }
+    }
+
+    private SAXParseException fatal(SAXParseException e) throws SAXException {
+        if (errorHandler != null) {
+            errorHandler.fatalError(e);
+        }
+        return e;
     }
 
     private void drive(final KXmlParser parser, final String systemId) throws IOException, SAXException, XmlPullParserException {
@@ -172,11 +183,18 @@ public final class KXmlSaxReader implements XMLReader {
         });
         contentHandler.startDocument();
         AttributesImpl attributes = new AttributesImpl();
+        boolean rootClosed = false;
+        boolean rootSeen = false;
         int event = parser.getEventType();
         while (event != XmlPullParser.END_DOCUMENT) {
             switch (event) {
                 case XmlPullParser.START_TAG: {
                     int depth = parser.getDepth();
+                    if (rootClosed) {
+                        throw new SAXParseException("Ill-formed XML document (multiple root elements detected)",
+                                null, systemId, parser.getLineNumber(), parser.getColumnNumber());
+                    }
+                    rootSeen = true;
                     if (namespaces) {
                         int from = parser.getNamespaceCount(depth - 1);
                         int to = parser.getNamespaceCount(depth);
@@ -200,6 +218,9 @@ public final class KXmlSaxReader implements XMLReader {
                 }
                 case XmlPullParser.END_TAG: {
                     int depth = parser.getDepth();
+                    if (depth == 1) {
+                        rootClosed = true;
+                    }
                     contentHandler.endElement(nz(parser.getNamespace()), namespaces ? parser.getName() : "", qName(parser));
                     if (namespaces) {
                         int from = parser.getNamespaceCount(depth - 1);
@@ -213,6 +234,15 @@ public final class KXmlSaxReader implements XMLReader {
                 }
                 case XmlPullParser.TEXT:
                 case XmlPullParser.IGNORABLE_WHITESPACE: {
+                    if (parser.getDepth() == 0) {
+                        // Outside the root element SAX parsers report no whitespace at all;
+                        // JDOM's handler would attach it to a non-existent current element.
+                        if (!parser.isWhitespace()) {
+                            throw new SAXParseException("Content is not allowed outside the root element",
+                                    null, systemId, parser.getLineNumber(), parser.getColumnNumber());
+                        }
+                        break;
+                    }
                     emitText(parser.getText());
                     break;
                 }
@@ -256,6 +286,12 @@ public final class KXmlSaxReader implements XMLReader {
                     break;
             }
             event = parser.nextToken();
+        }
+        if (!rootSeen) {
+            // JAXP reports an empty (or element-less) document as a parse error; JDOM callers
+            // catch that and fall back, while a Document without a root throws later on use.
+            throw new SAXParseException("Premature end of file: no root element", null, systemId,
+                    parser.getLineNumber(), parser.getColumnNumber());
         }
         contentHandler.endDocument();
     }

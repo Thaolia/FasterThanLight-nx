@@ -647,9 +647,14 @@ public class MainGame implements Game {
             }
         }
 
-        try (BufferedWriter writer = Files.newBufferedWriter(tempFile, StandardCharsets.UTF_8)) {
-            XMLOutputter xmlOutput = new XMLOutputter(Format.getPrettyFormat());
-            xmlOutput.output(doc, writer);
+        try {
+            // Close (flush) the writer before the move: the file must be complete on disk when it
+            // is renamed, and a copy-based move or a filesystem that refuses to rename open files
+            // (the Switch's) would otherwise produce an empty profile.
+            try (BufferedWriter writer = Files.newBufferedWriter(tempFile, StandardCharsets.UTF_8)) {
+                XMLOutputter xmlOutput = new XMLOutputter(Format.getPrettyFormat());
+                xmlOutput.output(doc, writer);
+            }
 
             // Overwrite the main save file with the newly-written one
             // On most OSes this should be atomic, so we shouldn't be able

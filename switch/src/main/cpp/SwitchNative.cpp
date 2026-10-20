@@ -22,6 +22,8 @@
 #include <EGL/eglext.h>
 #else
 #include <SDL2/SDL.h>
+#include <cstdlib>
+#include <vector>
 #endif
 
 namespace {
@@ -253,7 +255,14 @@ bool initGraphics() {
     return true;
 }
 
+static long gFrame = 0;
+static Uint32 gFirstFrameTicks = 0;
+
 void shutdownGraphics() {
+    if (gFrame > 1) {
+        double seconds = (SDL_GetTicks() - gFirstFrameTicks) / 1000.0;
+        printf("desktop: %ld frames in %.1f s (%.1f fps)\n", gFrame, seconds, gFrame / seconds);
+    }
     if (gGlContext) {
         SDL_GL_DeleteContext(gGlContext);
     }
@@ -317,7 +326,44 @@ void pollInput() {
     }
 }
 
+// Headless verification aid: WORMHOLE_DUMP_DIR=<dir> writes a few frames as binary PPM files.
+static void dumpFrameIfRequested() {
+    static const char *dir = getenv("WORMHOLE_DUMP_DIR");
+    if (!dir) {
+        return;
+    }
+    static const long wanted[] = {10, 60, 180, 420, 900, 1800, 3600};
+    bool dump = false;
+    for (long f : wanted) {
+        dump |= f == gFrame;
+    }
+    if (!dump) {
+        return;
+    }
+    std::vector<unsigned char> pixels((size_t) gWidth * gHeight * 3);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadBuffer(GL_BACK);
+    glReadPixels(0, 0, gWidth, gHeight, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+    char path[1024];
+    snprintf(path, sizeof path, "%s/frame_%04ld.ppm", dir, gFrame);
+    FILE *f = fopen(path, "wb");
+    if (!f) {
+        return;
+    }
+    fprintf(f, "P6\n%d %d\n255\n", gWidth, gHeight);
+    for (int y = gHeight - 1; y >= 0; y--) {
+        fwrite(pixels.data() + (size_t) y * gWidth * 3, 1, (size_t) gWidth * 3, f);
+    }
+    fclose(f);
+    printf("frame %ld dumped to %s\n", gFrame, path);
+}
+
 bool presentAndContinue() {
+    if (gFrame == 0) {
+        gFirstFrameTicks = SDL_GetTicks();
+    }
+    dumpFrameIfRequested();
+    gFrame++;
     SDL_GL_SwapWindow(gWindow);
     return !gQuitRequested;
 }
