@@ -22,7 +22,9 @@ with Clearwing VM. The approved phase plan and its gates are in
   Prove rendering with `WORMHOLE_DUMP_DIR=<dir>` frame dumps (PPM → PNG with `convert`, then look
   at them), never with root-window screenshots (they fail under WSLg). Run the desktop binary
   twice: the second launch must load what the first one saved.
-  Report hardware/emulator results only after the user ran them; never claim the NRO works on a
+  For Ryujinx, launch `Ryujinx.exe` from WSL with the NRO on its virtual SD card, read
+  `sdcard\switch\wormhole\log.txt`, and look at `switch/tools/ryujinx_capture.ps1`'s capture.
+  Report real-hardware results only after the user ran them; never claim the NRO works on a
   Switch without that evidence.
 - Keep `:engine:test` green (`./gradlew :engine:test`, reads the Steam `ftl.dat`); add a JVM test
   next to `tests/engine/kotlin` for every parser or data-format fix that can be checked without GL.

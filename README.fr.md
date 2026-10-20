@@ -13,10 +13,10 @@ Games ; ce projet n'est ni affilié ni approuvé par eux.
 | Phase | État |
 |---|---|
 | 0. Chaîne d'outils (devkitA64, libnx, mesa, openal-soft, libffi, Clearwing) | fait |
-| 1. « Hello Switch » : Kotlin → Clearwing VM → C++ → NRO, contexte GL 4.3 core, tactile/manette, E/S sdmc | **compile (vérifié sur desktop, NRO pas encore lancé sur console)** |
-| 2. Moteur extrait dans un module JVM pur `engine/` | à faire |
-| 3. Trous du runtime (`java.nio.file`, `RandomAccessFile`, parseur SAX…) + transpilation complète sur desktop | à faire |
-| 4. Couche plateforme Switch (EGL/GL, OpenAL, tactile + curseur manette, swkbd, romfs) | à faire |
+| 1. « Hello Switch » : Kotlin → Clearwing VM → C++ → NRO, contexte GL 4.3 core, tactile/manette, E/S sdmc | fait |
+| 2. Moteur extrait dans un module JVM pur `engine/` | fait |
+| 3. Trous du runtime (`java.nio.file`, `RandomAccessFile`, parseur SAX…) + transpilation complète sur desktop | **le menu principal s'affiche sur le build desktop avec le `ftl.dat` Steam (son compris) ; hangar/combat pas encore vérifiés** |
+| 4. Couche plateforme Switch (EGL/GL, OpenAL, tactile + curseur manette, swkbd, romfs) | **le NRO démarre jusqu'au menu principal dans Ryujinx 1.1.1375 (portable, ~43 fps) ; tactile/manette et console réelle pas encore vérifiés** |
 | 5. Jouabilité complète, mods, export/import `continue.sav` | à faire |
 
 ## Comment ça marche

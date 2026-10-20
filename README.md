@@ -15,10 +15,10 @@ Version française : [README.fr.md](README.fr.md).
 | Phase | State |
 |---|---|
 | 0. Toolchain (devkitA64, libnx, mesa, openal-soft, libffi, Clearwing) | done |
-| 1. "Hello Switch": Kotlin → Clearwing VM → C++ → NRO, GL 4.3 core context, touch/pad, sdmc I/O | **builds (desktop verified, NRO not yet run on hardware)** |
-| 2. Engine extracted into a pure-JVM `engine/` module | pending |
-| 3. Runtime gaps (`java.nio.file`, `RandomAccessFile`, SAX parser...) + full transpile on desktop | pending |
-| 4. Switch platform layer (EGL/GL, OpenAL, touch + controller cursor, swkbd, romfs) | pending |
+| 1. "Hello Switch": Kotlin → Clearwing VM → C++ → NRO, GL 4.3 core context, touch/pad, sdmc I/O | done |
+| 2. Engine extracted into a pure-JVM `engine/` module | done |
+| 3. Runtime gaps (`java.nio.file`, `RandomAccessFile`, SAX parser...) + full transpile on desktop | **main menu renders on the desktop build with the Steam `ftl.dat` (sound included); hangar/combat not verified yet** |
+| 4. Switch platform layer (EGL/GL, OpenAL, touch + controller cursor, swkbd, romfs) | **NRO boots to the main menu in Ryujinx 1.1.1375 (handheld, ~43 fps); touch/pad input and real hardware not verified yet** |
 | 5. Full playability, mods, `continue.sav` export/import | pending |
 
 ## How it works
