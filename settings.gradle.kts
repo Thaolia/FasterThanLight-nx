@@ -10,7 +10,17 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // Clearwing VM transpiler (Java bytecode -> C++) is published on JitPack
+        maven("https://jitpack.io")
     }
 }
 rootProject.name = "PocketWormhole"
-include(":app")
+
+// Nintendo Switch homebrew port (Clearwing VM transpile -> devkitA64 -> NRO)
+include(":jdk-extras")
+include(":switch")
+
+// The upstream Android port needs an Android SDK; opt in with -PincludeAndroid=true
+if (providers.gradleProperty("includeAndroid").orNull == "true") {
+    include(":app")
+}

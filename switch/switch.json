@@ -1,0 +1,7 @@
+{
+    "mainClass": "com.pocketwormhole.nx.SwitchLauncher",
+    "nonOptimized": [],
+    "useLineNumbers": true,
+    "useValueChecks": true,
+    "generateProjectFiles": false
+}

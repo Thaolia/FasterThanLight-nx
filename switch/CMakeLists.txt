@@ -1,0 +1,73 @@
+cmake_minimum_required(VERSION 3.22)
+project(WormholeNX VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# src/ holds the transpiled classes, the Clearwing VM runtime (src/*.cpp) and our platform
+# natives (src/native/**). include/ is the runtime's bundled third-party headers (asmjit...).
+file(GLOB_RECURSE VM_SOURCES CONFIGURE_DEPENDS src/*.cpp src/*.c)
+if(NINTENDO_SWITCH)
+    # devkitPro's switch-glad is bound to libnx/EGL; the vendored glad loader is desktop-only.
+    list(FILTER VM_SOURCES EXCLUDE REGEX "/native/glad/")
+endif()
+
+add_executable(${PROJECT_NAME} ${VM_SOURCES})
+target_include_directories(${PROJECT_NAME} PRIVATE src include src/native)
+target_compile_options(${PROJECT_NAME} PRIVATE
+    $<$<COMPILE_LANGUAGE:CXX>:-Wno-volatile>
+    -Wno-return-type
+)
+# Clearwing GC thresholds (bytes). The defaults assume a desktop with gigabytes of RAM; the Switch
+# gives an application ~3.2 GB, so collect early and fail loudly well before the OS refuses memory.
+target_compile_definitions(${PROJECT_NAME} PRIVATE
+    GC_HEAP_THRESHOLD=402653184
+    GC_HEAP_OOM_THRESHOLD=1073741824
+    GC_MEM_THRESHOLD=67108864
+)
+
+if(NINTENDO_SWITCH)
+    find_package(ZLIB REQUIRED)
+    find_library(ZZIP_LIBRARY NAMES zzip REQUIRED)
+    find_library(FFI_LIBRARY NAMES ffi REQUIRED)
+    # Desktop OpenGL on the Switch: glad loader + EGL + mesa (glapi/nouveau); audio: openal-soft.
+    target_link_libraries(${PROJECT_NAME} PRIVATE
+        glad EGL glapi drm_nouveau openal
+        ${ZZIP_LIBRARY} ${FFI_LIBRARY} ZLIB::ZLIB nx
+    )
+
+    if(DEFINED ENV{APP_TITLE})
+        set(NACP_NAME "$ENV{APP_TITLE}")
+    else()
+        set(NACP_NAME "${PROJECT_NAME}")
+    endif()
+    if(DEFINED ENV{APP_AUTHOR})
+        set(NACP_AUTHOR "$ENV{APP_AUTHOR}")
+    else()
+        set(NACP_AUTHOR "Pocket Wormhole contributors")
+    endif()
+    if(DEFINED ENV{APP_VERSION})
+        set(NACP_VERSION "$ENV{APP_VERSION}")
+    else()
+        set(NACP_VERSION "${PROJECT_VERSION}")
+    endif()
+    nx_generate_nacp(OUTPUT ${PROJECT_NAME}.nacp NAME "${NACP_NAME}" AUTHOR "${NACP_AUTHOR}" VERSION "${NACP_VERSION}")
+    nx_create_nro(${PROJECT_NAME}
+        ICON ${CMAKE_SOURCE_DIR}/icon.jpg
+        NACP ${PROJECT_NAME}.nacp
+        ROMFS ${CMAKE_SOURCE_DIR}/romfs
+    )
+else()
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
+    pkg_check_modules(ZZIP REQUIRED IMPORTED_TARGET zziplib)
+    pkg_check_modules(FFI REQUIRED IMPORTED_TARGET libffi)
+    find_package(ZLIB REQUIRED)
+    find_package(Threads REQUIRED)
+    target_include_directories(${PROJECT_NAME} PRIVATE src/native/glad/include)
+    target_link_libraries(${PROJECT_NAME} PRIVATE
+        PkgConfig::SDL2 PkgConfig::ZZIP PkgConfig::FFI ZLIB::ZLIB Threads::Threads ${CMAKE_DL_LIBS}
+    )
+endif()

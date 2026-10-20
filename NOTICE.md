@@ -36,3 +36,18 @@ engine's patched `VorbisFile`, which is compiled from source in-tree).
 The Android port layer (`com.pocketwormhole.android.*`, `org.lwjgl.*` shims)
 is original code written for this port, licensed under the same GPL-2.0
 (or later) terms as the rest of the project.
+
+## Nintendo Switch port (Wormhole NX)
+
+| Component | Copyright | License |
+|---|---|---|
+| [Clearwing VM](https://github.com/SwitchGDX/clearwing-vm) (Java → C++ transpiler and its `java.*` runtime, bundled into the build output) | TheLogicMaster / SwitchGDX contributors | GPL-2.0 |
+| [SwitchGDX](https://github.com/SwitchGDX/switch-gdx) — the Gradle/CMake pipeline and the EGL/HID integration in `switch/` follow its design | TheLogicMaster | GPL-2.0 |
+| [glad](https://github.com/Dav1dde/glad) 0.1.36 generated OpenGL loader (`switch/src/main/cpp/glad`, desktop build) | David Herberth | MIT (generator); generated code public domain / MIT |
+| `KHR/khrplatform.h` | The Khronos Group | MIT |
+| [devkitPro](https://devkitpro.org/) devkitA64, [libnx](https://github.com/switchbrew/libnx), switch-tools, CMake platform files | devkitPro / switchbrew | ISC / zlib |
+| mesa (nouveau) + EGL for the Switch, `switch-glad` | Mesa contributors / devkitPro | MIT |
+| [OpenAL Soft](https://openal-soft.org/) (`switch-openal-soft`) | kcat | LGPL-2.1 |
+| [libffi](https://github.com/libffi/libffi) 3.8.0 (reflection in the Clearwing runtime) | Anthony Green and contributors | MIT |
+| zlib, [zziplib](https://github.com/gdraheim/zziplib) | Jean-loup Gailly & Mark Adler / Guido Draheim | zlib / LGPL-2.1 or MPL-1.1 |
+| [ProGuard](https://github.com/Guardsquare/proguard) (build-time shrinker only, nothing of it ships) | Guardsquare | GPL-2.0 |

@@ -1,0 +1,47 @@
+package com.pocketwormhole.nx;
+
+/**
+ * Platform entry points implemented in C++ (src/main/cpp/SwitchNative.cpp) with Clearwing's
+ * mangled free-function convention: SM_com_pocketwormhole_nx_SwitchNative_<method>_<param types>[_R_<return>].
+ *
+ * On the Switch the window is an EGL surface over nwindowGetDefault() with a desktop OpenGL core
+ * context (mesa/nouveau); on the desktop build it is an SDL2 window. Both load GL through glad.
+ */
+public final class SwitchNative {
+    private SwitchNative() {
+    }
+
+    /** Creates the window / EGL surface and a GL core context. Returns false on failure. */
+    public static native boolean init(int width, int height);
+
+    /** Polls input, swaps buffers and returns false when the OS or the user asked to exit. */
+    public static native boolean update();
+
+    public static native void shutdown();
+
+    public static native String glVersion();
+
+    /** Compiles a trivial "#version 330 core" program; 1 on success, 0 otherwise (details in the log). */
+    public static native int testShader330();
+
+    /** True when launched from the album (applet mode): memory is too limited to run the game. */
+    public static native boolean isAppletMode();
+
+    /** Writable data root: "sdmc:/switch/wormhole" on the Switch, "./sdmc/switch/wormhole" on desktop. */
+    public static native String dataRoot();
+
+    public static native void log(String message);
+
+    public static native void clearColor(float r, float g, float b);
+
+    public static native int touchCount();
+
+    /** Fills (id, x, y) triples for touchCount() fingers; coordinates are in 1280x720 space. */
+    public static native void touchData(int[] out);
+
+    /** libnx HidNpadButton bit mask of buttons pressed this frame. */
+    public static native long padButtonsDown();
+
+    /** libnx HidNpadButton bit mask of buttons currently held. */
+    public static native long padButtonsHeld();
+}
