@@ -2230,19 +2230,7 @@ public class InGameState extends MainGame.GameState {
      */
     @NotNull
     public Cursor getCursor(String path) {
-        Cursor cursor = content.cursors.get(path);
-        if (cursor != null) {
-            return cursor;
-        }
-
-        // For overlaying cursors
-        String[] parts = path.split(",");
-        FTLFile main = df.get(parts[0]);
-        FTLFile overlay = parts.length == 2 ? df.get(parts[1]) : null;
-
-        cursor = new Cursor(content.resourceContext, df, main, overlay);
-        content.cursors.put(path, cursor);
-        return cursor;
+        return content.getCursor(path);
     }
 
     public Animations getAnimations() {
@@ -3258,6 +3246,26 @@ public class InGameState extends MainGame.GameState {
             this.achievements = achievements;
             this.shipFamilies = shipFamilies;
             this.hotkeyManager = hotkeyManager;
+        }
+
+        /**
+         * Get or create a cursor for a given image path, "main.png" or
+         * "main.png,overlay.png" for the overlaid weapon cursors.
+         */
+        @NotNull
+        public Cursor getCursor(String path) {
+            Cursor cursor = cursors.get(path);
+            if (cursor != null) {
+                return cursor;
+            }
+
+            String[] parts = path.split(",");
+            FTLFile main = datafile.get(parts[0]);
+            FTLFile overlay = parts.length == 2 ? datafile.get(parts[1]) : null;
+
+            cursor = new Cursor(resourceContext, datafile, main, overlay);
+            cursors.put(path, cursor);
+            return cursor;
         }
 
         public void freeResources() {

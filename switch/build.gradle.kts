@@ -109,19 +109,52 @@ val shrink by tasks.registering(JavaExec::class) {
 // except the class itself. Annotation instances are objects of their annotation interface, so
 // calling the annotation's own members (`cmd.name`) went through resolveInterfaceMethod with no
 // cache entry and threw NoSuchMethodError. Including the class itself is harmless for real classes.
-fun patchClearwingRuntime(clearwingCpp: File) {
-    val patches = listOf(
+// Third group: GC statistics (run count, time, allocations, live objects) exported as plain symbols
+// that SwitchNative.cpp's periodic `perf:` log line reads; the runtime keeps no such counters and its
+// own GC prints sit behind `#if false`.
+// Clearwing.h: v3.1.3 generates `IntRange.random(Random)` (kotlin-stdlib) with a `return` inside
+// its try block that never pops the exception frame, and the runtime's `assertm` is inert
+// (`assert((cond) || msg)`), so the stale landing pad was inherited by the next method using that
+// stack slot and the next IllegalArgumentException longjmp'ed into a dead frame (SIGSEGV after a
+// run save / the debug console). Resetting the depth on push and pop closes that class of leak.
+fun patchClearwingRuntime(srcDir: File) {
+    patchFile(File(srcDir, "Clearwing.cpp"), listOf(
         "assert(obj->vtable > 10 && obj->gcMark <= GC_MARK_COLLECTED);" to
             "assert(obj->vtable > 10 && obj->gcMark <= GC_MARK_END);",
         "if (cls != clazz && cls->access & 0x0200) { // ACC_INTERFACE" to
             "if (cls->access & 0x0200) { // ACC_INTERFACE (Wormhole NX: the class itself too, for annotation instances)",
-    )
-    var text = clearwingCpp.readText()
+        "void runGC(jcontext ctx) {" to
+            "std::atomic<int64_t> wormholeGcCount{0}, wormholeGcNanos{0}, wormholeGcMaxNanos{0}, wormholeGcAllocations{0}; // Wormhole NX perf stats\n" +
+            "extern \"C\" int64_t wormholeObjectCount() { return objects ? (int64_t) objects->size() : 0; }\n" +
+            "void runGC(jcontext ctx) {",
+        "    allocationsSinceCollection = 0;\n\n    objectsLock.unlock();" to
+            "    wormholeGcAllocations += allocationsSinceCollection;\n    allocationsSinceCollection = 0;\n\n    objectsLock.unlock();",
+        "    lastCollectionHeapUsage = heapUsage;\n\n    running = false;" to
+            "    lastCollectionHeapUsage = heapUsage;\n\n" +
+            "    {\n" +
+            "        int64_t gcNanos = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::system_clock::now() - blockTime).count();\n" +
+            "        wormholeGcNanos += gcNanos;\n" +
+            "        if (gcNanos > wormholeGcMaxNanos) wormholeGcMaxNanos = gcNanos;\n" +
+            "        wormholeGcCount++;\n" +
+            "    }\n" +
+            "    running = false;",
+    ))
+    patchFile(File(srcDir, "Clearwing.h"), listOf(
+        "    assertm(frameRef->exceptionFrameDepth == 0, \"Exception frame was not popped\");" to
+            "    frameRef->exceptionFrameDepth = 0; // Wormhole NX: a try block that returns leaves its frame pushed (docs/RUNTIME_GAPS.md)",
+        "    assertm(ctx->frames[ctx->stackDepth - 1].exceptionFrameDepth == 0, \"Exception frame was not popped\");" to
+            "    ctx->frames[ctx->stackDepth - 1].exceptionFrameDepth = 0; // Wormhole NX: see pushStackFrame",
+    ))
+}
+
+fun patchFile(file: File, patches: List<Pair<String, String>>) {
+    var text = file.readText()
     for ((broken, fixed) in patches) {
-        check(text.contains(broken) || text.contains(fixed)) { "Clearwing.cpp pattern not found: $broken (runtime version changed?)" }
+        if (text.contains(fixed)) continue // already patched (a fixed text may still contain the broken one)
+        check(text.contains(broken)) { "${file.name} pattern not found: $broken (runtime version changed?)" }
         text = text.replace(broken, fixed)
     }
-    clearwingCpp.writeText(text)
+    file.writeText(text)
 }
 
 val transpile by tasks.registering {
@@ -140,7 +173,7 @@ val transpile by tasks.registering {
                 "--config", file("switch.json").absolutePath,
             ))
         }
-        patchClearwingRuntime(File(distDir, "src/Clearwing.cpp"))
+        patchClearwingRuntime(File(distDir, "src"))
         copy { from("src/main/cpp"); into(File(distDir, "src/native")) }
         copy { from("CMakeLists.txt", "icon.jpg"); into(distDir) }
         copy { from("tools"); into(File(distDir, "tools")) }
@@ -155,13 +188,18 @@ val transpile by tasks.registering {
     }
 }
 
+// -Pwormhole.desktopBuildType=Release builds an optimised host binary in build-desktop-release (for
+// timings comparable to the Release NRO); the default Debug build keeps asserts and symbols.
+val desktopBuildType: String = providers.gradleProperty("wormhole.desktopBuildType").getOrElse("Debug")
+val desktopBuildDir: String = if (desktopBuildType == "Debug") "build-desktop" else "build-desktop-${desktopBuildType.lowercase()}"
+
 val runDesktop by tasks.registering {
     group = "switch"
     description = "Build the transpiled project for the host (SDL2 + OpenGL) and run it"
     dependsOn(transpile)
     doLast {
-        bash(cppDir, "cmake -S . -B build-desktop -G Ninja -DCMAKE_BUILD_TYPE=Debug && cmake --build build-desktop -j8")
-        bash(cppDir, "./build-desktop/$appName")
+        bash(cppDir, "cmake -S . -B $desktopBuildDir -G Ninja -DCMAKE_BUILD_TYPE=$desktopBuildType && cmake --build $desktopBuildDir -j8")
+        bash(cppDir, "./$desktopBuildDir/$appName")
     }
 }
 

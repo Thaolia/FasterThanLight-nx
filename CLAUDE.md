@@ -28,6 +28,10 @@ with Clearwing VM. The approved phase plan and its gates are in
   `sdcard\switch\wormhole\log.txt`, and look at `switch/tools/ryujinx_capture.ps1`'s capture.
   Report real-hardware results only after the user ran them; never claim the NRO works on a
   Switch without that evidence.
+- Performance: read the `perf:` lines in `log.txt` (frame average/worst, GC runs/time, heap, live
+  objects, allocations; every 5 s on both targets) before changing a GC threshold or blaming a
+  stall on anything. `-Pwormhole.desktopBuildType=Release` gives host timings comparable to the
+  NRO; the default desktop build is Debug (-O0) and is not a performance reference.
 - Keep `:engine:test` green (`./gradlew :engine:test`, reads the Steam `ftl.dat`); add a JVM test
   next to `tests/engine/kotlin` for every parser or data-format fix that can be checked without GL.
 - Record every engine source change (files under `xyz.znix`, `net.vhati`, `org.newdawn`) in

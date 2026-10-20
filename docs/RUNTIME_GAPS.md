@@ -70,6 +70,18 @@ sync with what it prints.
   build with assertions enabled aborts on its first collection. `:switch:transpile` rewrites the
   assertion to the intended `<= GC_MARK_END` (`patchClearwingRuntime` in `switch/build.gradle.kts`);
   Release builds (`NDEBUG`) never execute it.
+- `assertm(cond, msg)` is `assert((cond) || msg)`: the string literal is always true, so none of
+  the runtime's `assertm` checks ever fire, in any build. Do not rely on them to catch frame or
+  exception-stack misuse; the only live assertions are the plain `assert` ones.
+- `pushStackFrame` / `popStackFrame` only `assertm` that a frame's `exceptionFrameDepth` is 0; a
+  stale exception frame therefore survives into the next method that reuses the same
+  `ctx->frames[]` slot, with a `jmp_buf` pointing into a dead C++ frame. `:switch:transpile` makes
+  both reset the depth (`patchClearwingRuntime`, `Clearwing.h`). Found through a nondeterministic
+  SIGSEGV in `clearCurrentException(frame=<garbage>)` reached from `IntRange.random`'s landing
+  pad during a run save (see the transpiler note below).
+- GC statistics are exported by the same patch (`wormholeGcCount/Nanos/MaxNanos/Allocations`,
+  `wormholeObjectCount()`) for the `perf:` log line; the runtime's own GC prints are `#if false`
+  and `adjustHeapUsage` has no caller, so direct `ByteBuffer` memory is not in `heapUsage`.
 
 ## Ryujinx (1.1.1375) and GCC 16's unwinder
 
@@ -95,6 +107,15 @@ sync with what it prints.
   `use {}` behaves acceptably (its catch only records the exception), but any engine `catch` that
   shares its try with a `finally` is dead on the Switch. Platform code avoids the pattern; engine
   sites are listed in `docs/PORTING_NOTES.md` as they are found.
+
+- **A `return` inside a `try` can leave the exception frame pushed.** Of the 397 generated methods
+  with try blocks, exactly one does it: kotlin-stdlib's `IntRange.random(Random)` (`try { return
+  random.nextInt(this) } catch (e: IllegalArgumentException) { throw NoSuchElementException }`),
+  called from 18 engine classes (`RandomWithChance`, `Ship`, `ShipGenerator`, `Event`, `GameMap`,
+  `LootPool`...). The generated `return temp0` runs `popStackFrame` without `popExceptionFrame`.
+  With the runtime patch above the leak is contained to the method itself; a `break`/`continue`
+  variant inside a live method would still land later exceptions in a finished handler (none
+  found by the scan in `docs/TESTPLAN.md`). Re-run that scan after any Clearwing upgrade.
 
 - The bytecode visitor is ASM7: JVM 17 class files with `PermittedSubclasses` (Kotlin `sealed` on
   `jvmTarget 17`) abort with "PermittedSubclasses requires ASM9". Kotlin in `engine` and `switch`

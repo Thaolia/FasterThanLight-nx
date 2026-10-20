@@ -18,7 +18,7 @@ Version française : [README.fr.md](README.fr.md).
 | 1. "Hello Switch": Kotlin → Clearwing VM → C++ → NRO, GL 4.3 core context, touch/pad, sdmc I/O | done |
 | 2. Engine extracted into a pure-JVM `engine/` module | done |
 | 3. Runtime gaps (`java.nio.file`, `RandomAccessFile`, SAX parser...) + full transpile on desktop | done: scripted desktop run reaches the hangar, starts a run and fights a pirate (see docs/TESTPLAN.md) |
-| 4. Switch platform layer (EGL/GL, OpenAL, touch + controller cursor, swkbd, romfs) | **NRO boots to the main menu in Ryujinx 1.1.1375 (handheld, ~43 fps); touch/pad input and real hardware not verified yet** |
+| 4. Switch platform layer (EGL/GL, OpenAL, touch + controller cursor, swkbd, romfs) | **runs on a real Switch 1 (Atmosphère, application mode): menu and a run reachable, sticks work; slow with music stutter under investigation (`perf:` line in `log.txt`); controller cursor drawn since this build, to be confirmed on hardware** |
 | 5. Full playability, mods, `continue.sav` export/import | pending |
 
 ## How it works
@@ -69,6 +69,12 @@ Android SDK); its README is in [docs/ANDROID_README.md](docs/ANDROID_README.md).
 Launch the NRO in **application mode** (title override: hold R while starting a game) — the
 album/applet mode does not give homebrew enough memory for the engine. Copy `ftl.dat` to
 `sdmc:/switch/wormhole/ftl.dat`. Saves, mods and logs live under `sdmc:/switch/wormhole/`.
+
+Controls: touch as on Android (tap, long press = right click, two fingers = wheel); left stick
+moves a cursor drawn with FTL's own pointer, A = left click, B = right click, X = space (pause),
+Y = enter, D-pad = arrows, L/R and right stick = wheel, Plus = escape, Minus = tab. The cursor
+appears after pad input and hides on touch. `log.txt` gets a `perf:` line every 5 s (fps, worst
+frame, GC runs and time, heap); include it when reporting slowdowns.
 
 Ryujinx: its virtual SD card is `%AppData%\Ryujinx\sdcard`, so the same layout goes to
 `sdcard\switch\wormhole\ftl.dat`; open the NRO with File → Load Application, or put it next

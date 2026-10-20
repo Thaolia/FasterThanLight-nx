@@ -71,6 +71,15 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   so Ryujinx's JIT can translate C++ exception unwinding; see `docs/RUNTIME_GAPS.md`.
 - GC thresholds are overridden with `-D` in `CMakeLists.txt` (`GC_HEAP_THRESHOLD` 384 MiB,
   `GC_HEAP_OOM_THRESHOLD` 1 GiB, `GC_MEM_THRESHOLD` 64 MiB); the Clearwing defaults assume gigabytes.
+  Past `GC_HEAP_THRESHOLD` the runtime collects on *every* allocation, so the live heap must stay
+  well below it.
+- GC statistics: `patchClearwingRuntime` (`switch/build.gradle.kts`) adds `wormholeGcCount`,
+  `wormholeGcNanos`, `wormholeGcMaxNanos`, `wormholeGcAllocations` and `wormholeObjectCount()` to
+  `Clearwing.cpp` (the runtime's own GC prints sit behind `#if false`). `SwitchNative.cpp` turns
+  them into one `perf:` line every 5 s in `log.txt` on both targets: frames and fps, average and
+  worst frame time, GC runs / total / worst time, heap MiB, live objects, allocations. Read it
+  before touching a GC knob or guessing at a stall. The same patch step rewrites `Clearwing.h` so
+  `pushStackFrame`/`popStackFrame` reset a frame's exception depth (`docs/RUNTIME_GAPS.md`).
 
 ## Platform layer (`switch/src/main`)
 
@@ -79,8 +88,12 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   (`romfs:/resources/**`), creates `sdmc:/switch/wormhole/{ProjectWormhole,mods}`, writes
   `ftl-path.txt` when `sdmc:/switch/wormhole/ftl.dat` exists, then runs `SwitchGameContainer`.
 - `SwitchGameContainer`: Java-owned loop — `SwitchInput.drainEvents/postUpdate`, `game.update`,
-  clear + `game.render` straight into the 1280x720 surface, `SwitchNative.update()` (swap + poll),
-  `SwitchInput.pollNative()`. GL base state and `ShaderProgramme.SHADER_SCREEN_SIZE` as on Android.
+  clear + `game.render` straight into the 1280x720 surface, `drawPadCursor`, `SwitchNative.update()`
+  (swap + poll), `SwitchInput.pollNative()`. GL base state and `ShaderProgramme.SHADER_SCREEN_SIZE`
+  as on Android. `setCursor` only records the state's `Cursor`; `drawPadCursor` draws its `image`
+  (+ `overlayImage`) at the input position on top of the frame while
+  `SwitchInput.padCursorVisible`, falling back to `GameContent.getCursor("img/mouse/pointerInvalid.png")`
+  (FTL's plain arrow) for states without a cursor such as the main menu. Hotspot = top-left pixel.
 - `SwitchInput`: AndroidInput's gesture logic (deferred press, click-vs-drag slop, 450 ms long-press
   = right click, second finger = wheel) fed by a per-frame finger diff of libnx touch state, plus a
   controller cursor (left stick), A/B = left/right button, X = space, Y = enter, D-pad = arrows,
@@ -102,9 +115,12 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   (`<ms> click x y`, `down/up/move`, `key <glfw code> [char]`, `type <text>`, `button <libnx
   bit>`, `dump <name>`, `log`, `quit`): mouse events become the single finger, keys go through
   `SwitchInput.injectKeyPress` like the pad's, so the debug console can be driven (`key 96`,
-  `type event`, `key 257`). For Ryujinx, `tools/ryujinx_capture.ps1` (run through `powershell.exe`
-  from WSL) saves a DPI-correct capture of the emulator window to `%TEMP%\ryujinx_shot.png`; the
-  guest log is `sdcard\switch\wormhole\log.txt`.
+  `type event`, `key 257`); `stick <x> <y>` holds the left stick at a position (-1..1, y up)
+  until the next `stick`, which drives the controller cursor. For Ryujinx,
+  `tools/ryujinx_capture.ps1` (run through `powershell.exe` from WSL) saves a DPI-correct capture
+  of the emulator window to `%TEMP%\ryujinx_shot.png`; the guest log is
+  `sdcard\switch\wormhole\log.txt`. Both targets write the `perf:` statistics line (see GC
+  knobs above) every 5 s.
 
 ## jdk-extras (what the Clearwing runtime lacks)
 

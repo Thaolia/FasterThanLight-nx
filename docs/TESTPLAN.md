@@ -16,10 +16,15 @@ for f in /tmp/frames/*.ppm; do convert "$f" "${f%.ppm}.png"; done
 |---|---|---|
 | `tests/desktop/scripts/menu_hangar.txt` | main menu → NEW GAME → hangar | `frame_menu` (title, NEW GAME…QUIT), `frame_hangar` (Kestrel A, EASY/NORMAL/HARD, START) |
 | `tests/desktop/scripts/ambush_fight.txt` | hangar → START → intro dialogue → debug console `event TRAP_BEACON` → option 1 → autofire + targets | `frame_fight0` (Pirate Fighter in the TARGET panel), `frame_fight1..6` (weapons charging, missiles fired, hits on both ships, fires, hull damage) |
+| `tests/desktop/scripts/pad_cursor.txt` | main menu → left stick moves the controller cursor up-left → a click (touch) hides it | `frame_padcursor` (FTL's arrow pointer up-left of the centre), `frame_padcursor_hidden` (no pointer) |
 
 Facts the scripts rely on (1280x720 logical coordinates):
 
 - Main menu NEW GAME at (1095, 305); hangar START at (1185, 50) with NORMAL preselected.
+  **Only from a fresh state**: a saved run adds CONTINUE at the top of the menu and shifts
+  NEW GAME to (1095, 367), so the same click resumes the old run instead. Delete
+  `sdmc/switch/wormhole/ProjectWormhole/{run-save.xml,continue.sav}` before every replay (the
+  profile may stay).
 - Dialogue options are chosen with the number keys (`key 49 1`); the game keeps running after a
   dialogue closes, and Space (`key 32 space`) toggles pause.
 - Debug console: backtick (`key 96`) opens/closes it; `event` + Enter prompts `EVENT>`, an exact
@@ -27,11 +32,55 @@ Facts the scripts rely on (1280x720 logical coordinates):
   while the console is open.
 - Touch-UI autofire: tap AUTOFIRE (860, 657), tap the weapons to toggle them, tap AUTOFIRE again;
   targeting is "tap weapon, tap enemy room, tap again to confirm".
+- Controller cursor: starts at (640, 360), moves at up to 900 px/s (`SwitchInput.CURSOR_SPEED`)
+  scaled by the stick deflection beyond the 0.2 dead zone; `stick -0.5 0.5` for 600 ms lands near
+  (400, 120). The pointer is drawn only after pad input and hidden by the next touch.
 - Verified 2026-10-20 on the desktop build with the Steam `ftl.dat`: both scripts pass, run saves
   (`run-save.xml`, `continue.sav`) are written.
 
+## Crashes on the desktop build
+
+`/usr/bin/gdb` works (`/usr/local/bin/gdb` is a broken pwndbg wrapper); WSL's `core_pattern`
+pipes cores away, so run the scenario under gdb instead:
+
+```
+WORMHOLE_SCRIPT=<repo>/tests/desktop/scripts/ambush_fight.txt timeout -s INT 100 \
+  /usr/bin/gdb -batch -ex run -ex bt --args ./build-desktop/WormholeNX > gdb.log 2>&1
+```
+
+A backtrace that lands in `clearCurrentException(frame=<garbage>)` below a `label_N` landing pad
+means a `longjmp` into a dead frame: an exception frame leaked from a method that returned inside
+a `try` (see `docs/RUNTIME_GAPS.md`). To find such methods, scan the generated C++ for a
+`return` between `pushExceptionFrame` and the matching `popExceptionFrame(s)` (a short Python
+state machine per function; 2026-10-20: only `kotlin.ranges.RangesKt.random(IntRange, Random)`).
+Replay `ambush_fight.txt` at least three times after touching exception or GC code: the crash it
+produced was timing-dependent (2 of 5 runs).
+
+## Real hardware (Switch 1, Atmosphère, application mode)
+
+Reported by the user on 2026-10-20 with the first NRO (commit `f09617a`): the game boots to the
+main menu and into a run, the sticks work, but "the game is slow", no cursor is drawn for the
+controller, and `log.txt` fills with `stream: source not PLAYING (4116) - rescuing with play()`
+every ~1.1 s once in a run. That warning comes from `OpenALStreamPlayer.update`, which is called
+from the game loop and refills three 0.46 s music buffers: the source only runs dry when the
+loop stalls for longer than the queued audio, i.e. frame stalls of more than a second. The
+missing cursor was a missing feature (`Cursor` is a stub, nothing drew `padCursorVisible`) and is
+drawn since the `drawPadCursor` change; the stalls are measured, not guessed, by the `perf:`
+line (see `docs/ARCHITECTURE.md`, GC knobs) that the next NRO writes to `log.txt` every 5 s.
+
+For every Switch run, ask for `sdmc:/switch/wormhole/log.txt` and read the `perf:` lines: worst
+frame time against GC runs / worst GC time tells whether the collector is the stall; heap MiB and
+live objects tell how far the heap is from `GC_HEAP_THRESHOLD` (collect-on-every-allocation).
+
 ## Manual checks still open
 
-- Touch and controller input in Ryujinx / on a Switch (the NRO reaches the main menu in Ryujinx).
+- Controller cursor visible on the Switch (fixed in the desktop replay, not yet seen on hardware);
+  touch input on the Switch; both in Ryujinx (no controller configured there yet).
+- Frame stalls / music stutter on the Switch: collect the `perf:` lines in a run, then decide
+  between GC thresholds, allocation hot spots or something else.
 - Save + Quit / CONTINUE across launches on the Switch build; `continue.sav` read by FTL 1.6.14 PC.
 - Mods from `sdmc:/switch/wormhole/mods/`; docked mode; sleep/wake; second launch.
+- No-audio start: when `alcOpenDevice` fails the engine dies in `RealSoundManager` (upstream's
+  `OpenALStreamPlayer(-1)` throws). Seen on the desktop when WSLg's PulseAudio was briefly
+  unavailable (ALSA "cannot find card '0'"); a replay that logs `Sound initialisation failure`
+  tested nothing, rerun it. Decide later whether the Switch build should survive without sound.

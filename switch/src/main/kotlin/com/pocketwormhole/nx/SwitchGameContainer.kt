@@ -27,6 +27,8 @@ class SwitchGameContainer(
     private val g = Graphics()
     private var lastNanos = System.nanoTime()
     private var exitRequested = false
+    private var currentCursor: Cursor? = null
+    private var padCursorBroken = false
 
     fun run() {
         BulkColourRenderer.onContextRecreated()
@@ -75,6 +77,7 @@ class SwitchGameContainer(
                 g.recoverFromAbortedRender()
             }
 
+            drawPadCursor()
             input.markRendered()
 
             if (!SwitchNative.update()) {
@@ -90,11 +93,38 @@ class SwitchGameContainer(
     }
 
     override fun setCursor(cursor: Cursor?) {
-        // No OS cursor on the Switch; touch needs none and the pad cursor is drawn by SwitchInput.
+        // No OS cursor on the Switch: touch needs none, and the controller cursor is drawn by
+        // drawPadCursor from the engine's own cursor images.
+        currentCursor = cursor
+    }
+
+    /**
+     * The controller cursor: the state's current cursor image, or FTL's plain pointer when the
+     * state has none (the main menu), drawn at the input position on top of the frame while the
+     * last input came from the pad. Touch hides it (see SwitchInput.padCursorVisible).
+     */
+    private fun drawPadCursor() {
+        if (!input.padCursorVisible || padCursorBroken) {
+            return
+        }
+        try {
+            val cursor = currentCursor ?: game.gameContent?.getCursor(DEFAULT_CURSOR) ?: return
+            g.loadIdentityMatrix()
+            val x = input.mouseX
+            val y = input.mouseY
+            cursor.image.draw(x, y)
+            cursor.overlayImage?.draw(x, y)
+        } catch (ex: Exception) {
+            padCursorBroken = true
+            Log.error("Cannot draw the controller cursor, disabling it", ex)
+        }
     }
 
     companion object {
         const val GAME_W = 1280
         const val GAME_H = 720
+
+        /** FTL's plain arrow (pointerValid is the hover variant). */
+        private const val DEFAULT_CURSOR = "img/mouse/pointerInvalid.png"
     }
 }

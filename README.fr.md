@@ -16,7 +16,7 @@ Games ; ce projet n'est ni affilié ni approuvé par eux.
 | 1. « Hello Switch » : Kotlin → Clearwing VM → C++ → NRO, contexte GL 4.3 core, tactile/manette, E/S sdmc | fait |
 | 2. Moteur extrait dans un module JVM pur `engine/` | fait |
 | 3. Trous du runtime (`java.nio.file`, `RandomAccessFile`, parseur SAX…) + transpilation complète sur desktop | fait : un script sur le build desktop atteint le hangar, lance une partie et combat un pirate (voir docs/TESTPLAN.md) |
-| 4. Couche plateforme Switch (EGL/GL, OpenAL, tactile + curseur manette, swkbd, romfs) | **le NRO démarre jusqu'au menu principal dans Ryujinx 1.1.1375 (portable, ~43 fps) ; tactile/manette et console réelle pas encore vérifiés** |
+| 4. Couche plateforme Switch (EGL/GL, OpenAL, tactile + curseur manette, swkbd, romfs) | **tourne sur une vraie Switch 1 (Atmosphère, mode application) : menu et partie accessibles, sticks fonctionnels ; lent avec musique qui saccade, en cours d'analyse (ligne `perf:` dans `log.txt`) ; curseur manette dessiné depuis cette version, à confirmer sur console** |
 | 5. Jouabilité complète, mods, export/import `continue.sav` | à faire |
 
 ## Comment ça marche
@@ -67,6 +67,13 @@ SDK Android) ; son README est dans [docs/ANDROID_README.md](docs/ANDROID_README.
 Lancez le NRO en **mode application** (title override : maintenir R au lancement d'un jeu) — le
 mode applet (album) ne laisse pas assez de mémoire au moteur. Copiez `ftl.dat` dans
 `sdmc:/switch/wormhole/ftl.dat`. Sauvegardes, mods et journaux vivent sous `sdmc:/switch/wormhole/`.
+
+Commandes : tactile comme sur Android (tap, appui long = clic droit, deux doigts = molette) ;
+le stick gauche déplace un curseur dessiné avec le pointeur de FTL, A = clic gauche, B = clic
+droit, X = espace (pause), Y = entrée, croix = flèches, L/R et stick droit = molette, Plus =
+échap, Moins = tab. Le curseur apparaît après une action manette et disparaît au toucher.
+`log.txt` reçoit une ligne `perf:` toutes les 5 s (fps, pire image, passages et durée du GC,
+tas) ; joignez-la à tout signalement de lenteur.
 
 Ryujinx : sa carte SD virtuelle est `%AppData%\Ryujinx\sdcard`, même disposition donc dans
 `sdcard\switch\wormhole\ftl.dat` ; ouvrez le NRO par Fichier → Charger une application, ou

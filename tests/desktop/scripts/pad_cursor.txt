@@ -1,0 +1,9 @@
+# Controller cursor on the main menu: the left stick moves it from the centre up-left, the
+# pointer image must be visible in frame_padcursor, and a touch (mouse click) must hide it again.
+500 log menu
+1000 stick -0.5 0.5
+1600 stick 0 0
+1800 dump frame_padcursor
+2000 click 100 600
+2300 dump frame_padcursor_hidden
+2500 quit

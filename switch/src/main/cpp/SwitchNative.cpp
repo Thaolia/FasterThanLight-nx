@@ -10,6 +10,8 @@
 
 #include <glad/glad.h>
 
+#include <atomic>
+#include <chrono>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -282,6 +284,8 @@ void initInput() {
 bool gQuitRequested = false;
 static uint64_t gScriptButtonsHeld = 0;
 extern uint64_t gScriptButtons;
+static float gScriptStickX = 0.0f;
+static float gScriptStickY = 0.0f;
 
 void pollInput() {
     gButtonsDown = 0;
@@ -468,6 +472,9 @@ static void runScript() {
             int bit = 0;
             sscanf(a, "%d", &bit);
             gScriptButtons |= 1ull << bit;
+        } else if (ev.cmd == "stick") {
+            // Left stick position (-1..1, y up) held until the next stick command
+            sscanf(a, "%f %f", &gScriptStickX, &gScriptStickY);
         } else if (ev.cmd == "dump") {
             dumpFrame(a);
         } else if (ev.cmd == "log") {
@@ -524,6 +531,61 @@ extern "C" void userAppExit(void) {
 }
 #endif
 
+// ---- Frame and GC statistics: one `perf:` line per period in the log ---------------------------
+// The GC symbols are added to Clearwing.cpp by patchClearwingRuntime (switch/build.gradle.kts).
+extern std::atomic<int64_t> wormholeGcCount, wormholeGcNanos, wormholeGcMaxNanos, wormholeGcAllocations;
+extern std::atomic_int64_t allocationsSinceCollection;
+extern "C" int64_t wormholeObjectCount();
+
+static const double PERF_PERIOD_SECONDS = 5.0;
+
+// Called once per frame; the interval between calls is the whole frame (update, render, swap).
+static void recordFrame() {
+    using clock = std::chrono::steady_clock;
+    static clock::time_point lastFrame, periodStart;
+    static bool started = false;
+    static int frames = 0;
+    static double sumMs = 0.0, maxMs = 0.0;
+    static int64_t gcCount0 = 0, gcNanos0 = 0, allocs0 = 0;
+
+    auto now = clock::now();
+    if (!started) {
+        started = true;
+        lastFrame = periodStart = now;
+        gcCount0 = wormholeGcCount;
+        gcNanos0 = wormholeGcNanos;
+        allocs0 = wormholeGcAllocations + allocationsSinceCollection;
+        wormholeGcMaxNanos = 0; // collections before the first frame (startup) are not reported
+        return;
+    }
+    double ms = std::chrono::duration<double, std::milli>(now - lastFrame).count();
+    lastFrame = now;
+    frames++;
+    sumMs += ms;
+    if (ms > maxMs) {
+        maxMs = ms;
+    }
+    double period = std::chrono::duration<double>(now - periodStart).count();
+    if (period < PERF_PERIOD_SECONDS) {
+        return;
+    }
+    int64_t gcCount = wormholeGcCount;
+    int64_t gcNanos = wormholeGcNanos;
+    int64_t allocs = wormholeGcAllocations + allocationsSinceCollection;
+    int64_t gcMaxNanos = wormholeGcMaxNanos.exchange(0);
+    logf("perf: %d frames in %.1f s (%.1f fps), frame avg %.1f ms max %.0f ms | gc %lld runs %lld ms (max %lld ms) | heap %lld MB, %lld objects, %lld allocs",
+         frames, period, frames / period, sumMs / frames, maxMs,
+         (long long) (gcCount - gcCount0), (long long) ((gcNanos - gcNanos0) / 1000000), (long long) (gcMaxNanos / 1000000),
+         (long long) (getHeapUsage() / (1024 * 1024)), (long long) wormholeObjectCount(), (long long) (allocs - allocs0));
+    frames = 0;
+    sumMs = 0.0;
+    maxMs = 0.0;
+    periodStart = now;
+    gcCount0 = gcCount;
+    gcNanos0 = gcNanos;
+    allocs0 = allocs;
+}
+
 extern "C" {
 
 jbool SM_com_pocketwormhole_nx_SwitchNative_init_int_int_R_boolean(jcontext ctx, jint width, jint height) {
@@ -539,6 +601,7 @@ jbool SM_com_pocketwormhole_nx_SwitchNative_init_int_int_R_boolean(jcontext ctx,
 }
 
 jbool SM_com_pocketwormhole_nx_SwitchNative_update_R_boolean(jcontext ctx) {
+    recordFrame();
     bool keepRunning = presentAndContinue();
     pollInput();
     return keepRunning;
@@ -655,7 +718,7 @@ jfloat SM_com_pocketwormhole_nx_SwitchNative_padLeftStickX_R_float(jcontext ctx)
 #ifdef __SWITCH__
     return padGetStickPos(&gPad, 0).x / 32767.0f;
 #else
-    return 0.0f;
+    return gScriptStickX;
 #endif
 }
 
@@ -663,7 +726,7 @@ jfloat SM_com_pocketwormhole_nx_SwitchNative_padLeftStickY_R_float(jcontext ctx)
 #ifdef __SWITCH__
     return padGetStickPos(&gPad, 0).y / 32767.0f;
 #else
-    return 0.0f;
+    return gScriptStickY;
 #endif
 }
 

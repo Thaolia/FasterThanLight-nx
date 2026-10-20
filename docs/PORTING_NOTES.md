@@ -52,6 +52,13 @@ Keep this list current: it is the checklist for syncing with `upstream`
 | `org.lwjgl.openal.AL10.alSourceUnqueueBuffers` (Android shim) | returns void, raises `AL_INVALID_VALUE` | same |
 | `xyz/znix/xftl/game/MainGame.java` `saveProfile()` | the temp file's `BufferedWriter` is closed before `Files.move` (the run save already did it that way) | upstream renamed the temp file while the writer still held the whole XML in its buffer, relying on POSIX rename-of-an-open-file semantics; with a copy-based move (the Clearwing runtime's `File.renameTo` is a stub) or a filesystem that refuses to rename open files, the profile came out empty and the next launch died on "Root element not set" |
 
+## Engine changes for the Switch platform layer (Phase 4)
+
+| File | Change | Why |
+|---|---|---|
+| `xyz/znix/xftl/rendering/Cursor.kt` (the Android stub, not upstream's GLFW cursor) | keeps its `ResourceContext` and `Datafile`, exposes `image` / `overlayImage` loaded on first use into that context | the Switch draws a software cursor for the controller from FTL's own cursor PNGs; the Android app is unaffected |
+| `xyz/znix/xftl/game/InGameState.java` | the cursor cache moves from `InGameState.getCursor(path)` to `GameContent.getCursor(path)` (the old method delegates) | `SwitchGameContainer` needs FTL's plain pointer for states that return no cursor (main menu) and only has the `GameContent` |
+
 ## Known Clearwing v3.1.3 hazard: `catch` + `finally` on one try (see docs/RUNTIME_GAPS.md)
 
 Engine sites where a `catch` shares its try with a `finally` (the catch is dead on the Switch):
