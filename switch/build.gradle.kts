@@ -132,6 +132,7 @@ val transpile by tasks.registering {
         patchClearwingRuntime(File(distDir, "src/Clearwing.cpp"))
         copy { from("src/main/cpp"); into(File(distDir, "src/native")) }
         copy { from("CMakeLists.txt", "icon.jpg"); into(distDir) }
+        copy { from("tools"); into(File(distDir, "tools")) }
         copy { from("src/main/romfs"); into(File(distDir, "romfs")) }
         // Engine resources (shaders, baked data, fonts, XML) -> romfs:/resources/**
         copy { from(rootProject.file("engine/src/main/resources")); into(File(distDir, "romfs/resources")) }

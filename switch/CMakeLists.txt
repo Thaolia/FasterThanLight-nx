@@ -55,6 +55,11 @@ if(NINTENDO_SWITCH)
     else()
         set(NACP_VERSION "${PROJECT_VERSION}")
     endif()
+    # Ryujinx's JIT aborts on the GCS register read inside GCC 16's libgcc unwinder (guarded, never
+    # executed on hardware); rewrite it before the NRO is made. See tools/patch_ryujinx_mrs.py.
+    add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+        COMMAND python3 ${CMAKE_SOURCE_DIR}/tools/patch_ryujinx_mrs.py $<TARGET_FILE:${PROJECT_NAME}>
+        VERBATIM)
     nx_generate_nacp(OUTPUT ${PROJECT_NAME}.nacp NAME "${NACP_NAME}" AUTHOR "${NACP_AUTHOR}" VERSION "${NACP_VERSION}")
     nx_create_nro(${PROJECT_NAME}
         ICON ${CMAKE_SOURCE_DIR}/icon.jpg
