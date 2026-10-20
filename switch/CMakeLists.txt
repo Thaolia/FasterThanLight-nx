@@ -60,6 +60,8 @@ if(NINTENDO_SWITCH)
     add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
         COMMAND python3 ${CMAKE_SOURCE_DIR}/tools/patch_ryujinx_mrs.py $<TARGET_FILE:${PROJECT_NAME}>
         VERBATIM)
+    # A changed patch table must relink (POST_BUILD only runs with the link step).
+    set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS ${CMAKE_SOURCE_DIR}/tools/patch_ryujinx_mrs.py)
     nx_generate_nacp(OUTPUT ${PROJECT_NAME}.nacp NAME "${NACP_NAME}" AUTHOR "${NACP_AUTHOR}" VERSION "${NACP_VERSION}")
     nx_create_nro(${PROJECT_NAME}
         ICON ${CMAKE_SOURCE_DIR}/icon.jpg

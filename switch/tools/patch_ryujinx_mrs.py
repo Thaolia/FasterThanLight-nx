@@ -1,17 +1,26 @@
 #!/usr/bin/env python3
-"""Post-link workaround for Ryujinx's JIT: rewrite `mrs x1, gcspr_el0` (0xD53B2521) as `mov x1, #0`.
+"""Post-link workaround for Ryujinx's JIT: neutralise the GCS / SME instructions of libgcc.
 
-GCC 16's libgcc unwinder (_Unwind_RaiseException_Phase2 / _Unwind_ForcedUnwind_Phase2) reads the
-Guarded Control Stack pointer behind a `chkfeat x16` guard, so the instruction never executes on a
-Switch (ARMv8.0, no FEAT_GCS). Ryujinx (ARMeilleure) translates whole functions ahead of execution
-and aborts on the unknown system register with "Unknown MRS 0xD53B2521" the first time a C++
-exception unwinds (the Clearwing runtime and openal-soft both throw in routine paths). The
-replacement is dead code on hardware and harmless under the emulator.
+GCC 16's libgcc unwinder reads the Guarded Control Stack pointer and pops the GCS behind a
+`chkfeat x16` guard, and `__arm_za_disable` touches the SME state (TPIDR2_EL0, SMSTOP) behind the
+`__aarch64_have_sme` flag. None of it executes on a Switch (ARMv8.0: no FEAT_GCS, no SME), but
+Ryujinx (ARMeilleure) translates whole functions ahead of execution and aborts on the unknown
+system registers ("Unknown MRS 0xD53B2521", "Unknown MRS 0xD53BD0AE") the first time a C++
+exception unwinds, which the Clearwing runtime and openal-soft do in routine paths. Each
+instruction is rewritten to an equivalent for the "feature absent" path: dead code on hardware,
+translatable under the emulator.
 """
 import sys
 
-MRS_X1_GCSPR_EL0 = (0xD53B2521).to_bytes(4, "little")
-MOV_X1_0 = (0xD2800001).to_bytes(4, "little")
+NOP = 0xD503201F
+PATCHES = {
+    0xD53B2521: 0xD2800001,  # mrs x1, gcspr_el0   -> mov x1, #0   (_Unwind_*_Phase2)
+    0xD52B773F: NOP,         # gcspopm                               (_Unwind_RaiseException/Resume)
+    0xD53BD0AE: 0xD280000E,  # mrs x14, tpidr2_el0 -> mov x14, #0  (__arm_za_disable, __arm_tpidr2_save)
+    0xD51BD0BF: NOP,         # msr tpidr2_el0, xzr                   (__arm_za_disable)
+    0xD503447F: NOP,         # smstop za                             (__arm_za_disable)
+    0xD503467F: NOP,         # smstop
+}
 
 
 def main() -> int:
@@ -24,17 +33,21 @@ def main() -> int:
     if data[:4] != b"\x7fELF":
         print(f"{path}: not an ELF file", file=sys.stderr)
         return 1
-    count = 0
-    pos = data.find(MRS_X1_GCSPR_EL0)
-    while pos != -1:
-        if pos % 4 == 0:
-            data[pos:pos + 4] = MOV_X1_0
-            count += 1
-        pos = data.find(MRS_X1_GCSPR_EL0, pos + 1)
-    if count:
+    counts = {}
+    for old, new in PATCHES.items():
+        pattern = old.to_bytes(4, "little")
+        replacement = new.to_bytes(4, "little")
+        pos = data.find(pattern)
+        while pos != -1:
+            if pos % 4 == 0:
+                data[pos:pos + 4] = replacement
+                counts[old] = counts.get(old, 0) + 1
+            pos = data.find(pattern, pos + 1)
+    if counts:
         with open(path, "wb") as f:
             f.write(data)
-    print(f"patch_ryujinx_mrs: {count} gcspr_el0 read(s) rewritten in {path}")
+    summary = ", ".join(f"{old:08x}x{n}" for old, n in counts.items()) or "nothing"
+    print(f"patch_ryujinx_mrs: rewrote {summary} in {path}")
     return 0
 
 

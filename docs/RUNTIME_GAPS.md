@@ -69,12 +69,14 @@ sync with what it prints.
 
 - The first C++ exception unwound in the guest (the Clearwing runtime catches `std::out_of_range`
   on class lookups, openal-soft throws internally) made Ryujinx abort with
-  `NotImplementedException: Unknown MRS 0xD53B2521`: libgcc's `_Unwind_RaiseException_Phase2` /
-  `_Unwind_ForcedUnwind_Phase2` read `gcspr_el0` (FEAT_GCS) behind a `chkfeat x16` guard, and
-  ARMeilleure translates whole functions before running them. The instruction never executes on
-  a Switch (ARMv8.0). `switch/tools/patch_ryujinx_mrs.py` rewrites it as `mov x1, #0` in the ELF
-  (CMake post-build step, before `elf2nro`); the guest reached EGL + GL 4.3 (Mesa 20.1) before the
-  abort, so the rest of the boot is exercised by the next Ryujinx run.
+  `NotImplementedException: Unknown MRS 0xD53B2521`, then `Unknown MRS 0xD53BD0AE`: libgcc's
+  unwinder reads `gcspr_el0` and runs `gcspopm` (FEAT_GCS) behind a `chkfeat x16` guard, and
+  `__arm_za_disable` reads/writes `tpidr2_el0` and runs `smstop` (SME) behind the
+  `__aarch64_have_sme` flag; ARMeilleure translates whole functions before running them. None of
+  it executes on a Switch (ARMv8.0). `switch/tools/patch_ryujinx_mrs.py` rewrites those six
+  encodings to the "feature absent" equivalents (`mov xN, #0` / `nop`) in the ELF (CMake
+  post-build step, before `elf2nro`). The guest reached EGL + GL 4.3 (Mesa 20.1) before the
+  aborts, so the rest of the boot is exercised by the next Ryujinx run.
 - Ryujinx was discontinued in October 2024; the Ryubing fork is the maintained line if a newer
   emulator becomes necessary.
 

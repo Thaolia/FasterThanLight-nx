@@ -66,9 +66,9 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   zlib nx`. devkitPro's openal-soft is built with its SDL2 audio backend but `openal.pc` does not
   declare it: without `SDL2` after `openal` the link fails on `SDL_GetError` as soon as the engine
   references AL functions (the Hello Switch build never did).
-- Switch post-link step: `tools/patch_ryujinx_mrs.py` rewrites the two guarded `mrs x1, gcspr_el0`
-  of libgcc's unwinder (dead code on hardware) so Ryujinx's JIT can translate C++ exception
-  unwinding; see `docs/RUNTIME_GAPS.md`.
+- Switch post-link step: `tools/patch_ryujinx_mrs.py` rewrites libgcc's guarded GCS / SME
+  instructions (`mrs gcspr_el0`, `gcspopm`, `mrs/msr tpidr2_el0`, `smstop`; dead code on hardware)
+  so Ryujinx's JIT can translate C++ exception unwinding; see `docs/RUNTIME_GAPS.md`.
 - GC thresholds are overridden with `-D` in `CMakeLists.txt` (`GC_HEAP_THRESHOLD` 384 MiB,
   `GC_HEAP_OOM_THRESHOLD` 1 GiB, `GC_MEM_THRESHOLD` 64 MiB); the Clearwing defaults assume gigabytes.
 
