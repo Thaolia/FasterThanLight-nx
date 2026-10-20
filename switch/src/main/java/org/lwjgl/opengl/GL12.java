@@ -1,0 +1,9 @@
+package org.lwjgl.opengl;
+
+/** Only the constants the engine references. */
+public final class GL12 {
+    private GL12() {
+    }
+
+    public static final int GL_CLAMP_TO_EDGE = 0x812F;
+}

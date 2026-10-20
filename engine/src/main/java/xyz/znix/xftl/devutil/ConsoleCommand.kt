@@ -94,6 +94,9 @@ abstract class ConsoleCommandProvider(val console: DebugConsole) {
         val methods = javaClass.declaredMethods
         for (method in methods) {
             val cmdAnnotation = method.getAnnotation(ConsoleCommand::class.java) ?: continue
+            // Wormhole NX: parameter annotations are not available on every runtime (Clearwing keeps
+            // none); a command that cannot be described is skipped instead of aborting the game.
+            try {
             val helpString = method.getAnnotation(CmdHelp::class.java)?.help ?: "No help message provided."
 
             val params = ArrayList<DebugConsole.CmdParameter>()
@@ -155,6 +158,9 @@ abstract class ConsoleCommandProvider(val console: DebugConsole) {
             val cmd = DebugConsole.Cmd(cmdAnnotation.name, params, isVarArg, caller, helpString)
 
             commands.add(cmd)
+            } catch (e: Exception) {
+                org.newdawn.slick.util.Log.warn("Skipping console command " + method.name + ": " + e)
+            }
         }
     }
 

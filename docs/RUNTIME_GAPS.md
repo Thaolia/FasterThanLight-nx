@@ -21,18 +21,26 @@ sync with what it prints.
 | `Runtime.addShutdownHook` no-op | Slipstream `DelayedDeleteHook` | acceptable |
 | `java.time.Duration`, `java.util.stream.*` referenced by runtime classes themselves ("Failed to find owner" warnings) | — | warnings only |
 
+## ProGuard lint results (2026-10-20, engine fully kept) and what was done
+
+| Unresolved reference | Referenced by | Resolution |
+|---|---|---|
+| `java.lang.reflect.Parameter`, `Method.getParameters()` | `devutil` console (11 classes) | jdk-extras `Parameter` + `Method` override (`getParameters()` with synthetic names, no annotations); registration made fault-tolerant |
+| `java.lang.invoke.{LambdaMetafactory,MethodHandle,MethodType,MethodHandles}` | Java lambdas in `InGameState`, `MainGame` | `-dontwarn java.lang.invoke.**`: the transpiler implements these bootstraps |
+| `java.util.Base64` (+Encoder/Decoder) | `VanillaSaveFormat`, `ShipGenerator`, `DebugCommands` | jdk-extras `Base64` (RFC 4648 basic) |
+| `java.text.BreakIterator` | Slipstream `ModUtilities` | jdk-extras simple `BreakIterator` (whitespace boundaries) |
+| `java.util.logging.Logger` | `SlipstreamPatcher` | jdk-extras `Logger` + `Level` (standard streams) |
+| `java.io.FilterWriter` (+ field `out`) | Slipstream `EOLWriter` | jdk-extras `FilterWriter` |
+| `java.nio.file.InvalidPathException`, `java.nio.charset.CharacterCodingException` | `MainGame`, `ModUtilities` | jdk-extras |
+| `Collection/List/ArrayList/HashSet.removeIf` | 6 engine classes | default method in the jdk-extras `Collection` override |
+| `RandomAccessFile.readUnsignedShort` | `VanillaDatafile` | jdk-extras `RandomAccessFile` |
+| `String.isBlank/strip` | `InGameState`, `MainGame` | call sites patched |
+| `ZipFile.stream()`, `ZipEntry.getLastModifiedTime()` | `SlipstreamZipMod` | call sites patched |
+| `GL30.glShaderSource/glGetUniformLocation/glGetAttribLocation(int, CharSequence)`, `glVertexAttribPointer(..., long)`, `glDrawElements(..., long)`, `AL.createCapabilities` → `ALCapabilities` | engine rendering / `SoundStore` | LWJGL stand-ins completed |
+| `OutputStreamWriter(OutputStream, CharsetEncoder)`, `CharsetEncoder.reset()/canEncode(CharSequence)`, `StringBuffer.substring` | Slipstream `ModUtilities` (mod validation / text encoding helpers) | Slipstream is no longer force-kept: only what the engine reaches survives shrinking; re-check the lint if these reappear |
+
 ## Observed transpiler behaviour
 
-- Without the ProGuard pass, the Phase 1 hello transpile failed with
-  `Method not resolved: java/io/OutputStreamWriter.<init>(OutputStream, Charset)` inside unused
-  `kotlin.io.FilesKt__FileReadWriteKt.writer` / `ByteStreamsKt.writer`, although `javap` shows that
-  constructor in the runtime's `OutputStreamWriter`. The launcher now calls that constructor directly
-  as a canary; see git history for the outcome.
-- Clearwing transpiles the whole runtime it ships (≈700 translation units, regexodus included) even
-  when little of it is reachable; a full rebuild takes a few minutes, incremental rebuilds are quick.
-- `useValueChecks` / `useLineNumbers` are emitted as `#define X true|false` but tested with `#ifdef`
-  in `Clearwing.h`, so they are effectively always on in v3.1.3.
-- Config keys actually parsed by `TranspilerConfig`: `mainClass`, `nonOptimized` (`reflective` is a
-  legacy alias), `sourceIgnores`, `jniClasses`, `intrinsics`, `useLineNumbers`, `useValueChecks`,
-  `platformOverride`, `generateProjectFiles`. `useLeakCheck`, `weakFields`, `useStackCookies`,
-  `useStackTraces` are ignored.
+- The bytecode visitor is ASM7: JVM 17 class files with `PermittedSubclasses` (Kotlin `sealed` on
+  `jvmTarget 17`) abort with "PermittedSubclasses requires ASM9". Kotlin in `engine` and `switch`
+  therefore targets JVM 11 (Java stays on 17: pattern-matching `instanceof` needs `-source 16+`).

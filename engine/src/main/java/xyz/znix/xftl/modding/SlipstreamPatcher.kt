@@ -467,7 +467,8 @@ class SlipstreamZipMod(val file: File) : SlipstreamMod, Closeable {
     private val zip = ZipFile(file)
 
     init {
-        entries = zip.stream()
+        // Collections.list(entries()).stream(): the Clearwing runtime's ZipFile has no stream()
+        entries = java.util.Collections.list(zip.entries()).stream()
             .filter { !it.isDirectory }
             .map { it.name }
             // Non-standard zips, this is copied over from Slipstream.
@@ -490,7 +491,7 @@ class SlipstreamZipMod(val file: File) : SlipstreamMod, Closeable {
         val tmp = ByteBuffer.allocate(8 * 3)
         tmp.putLong(entry.crc)
         tmp.putLong(entry.size)
-        tmp.putLong(entry.lastModifiedTime.toMillis())
+        tmp.putLong(entry.time) // ZipEntry.lastModifiedTime (FileTime) is absent from the Clearwing runtime
         tmp.flip()
         digest.update(tmp)
     }

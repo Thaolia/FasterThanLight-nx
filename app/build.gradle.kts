@@ -65,7 +65,8 @@ dependencies {
     // Engine, Slipstream, decoders, JDOM and jorbis come from the shared engine module;
     // this module adds the Android shims for org.lwjgl.* and the activity.
     implementation(project(":engine"))
-    // SLF4J binding for Slipstream's logging
+    // SLF4J API + binding for Slipstream's logging (compileOnly in :engine)
+    implementation("org.slf4j:slf4j-api:1.7.25")
     implementation("org.slf4j:slf4j-jdk14:1.7.25")
 }
 

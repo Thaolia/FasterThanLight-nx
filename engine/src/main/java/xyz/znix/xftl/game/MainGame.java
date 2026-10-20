@@ -584,7 +584,7 @@ public class MainGame implements Game {
 
         String rawPath;
         try {
-            rawPath = new String(Files.readAllBytes(ftlPathFile), StandardCharsets.UTF_8).strip();
+            rawPath = new String(Files.readAllBytes(ftlPathFile), StandardCharsets.UTF_8).trim(); // strip: Java 11, absent from the Clearwing runtime
         } catch (IOException e) {
             // Abort in this case, since there's probably something valid there.
             throw new RuntimeException(e);

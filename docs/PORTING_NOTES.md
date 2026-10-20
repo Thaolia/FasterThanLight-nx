@@ -40,9 +40,13 @@ Keep this list current: it is the checklist for syncing with `upstream`
 | `xyz/znix/xftl/game/SoundManager.kt`, `xyz/znix/xftl/sys/OpenALStreamPlayer.java` | fully-qualified `android.util.Log.*` calls → `org.newdawn.slick.util.Log.*`; `SoftAL.isDumping()` → `Log.isDebugEnabled()`. | same |
 | `com/pocketwormhole/android/MainActivity.kt` | installs `AndroidPlatform`, the image provider, the log sink (+ debug flag from `SoftAL.isDumping()`); `AndroidPlatform.saveTransfer` wiring updated. | follows the above |
 
-Planned engine patches (Phase 3), each to be recorded here when made:
+## Engine source patches for the Clearwing runtime (Phase 3)
 
-- `String.isBlank()` / `strip()` (5 files) → `trim().isEmpty()` / `trim()` (missing in Clearwing).
-- `String.format("%n")` (3 sites) → `"\n"` (Clearwing's Formatter has no `%n`).
-- `devutil` debug console: reflective command registration behind `supportsDebugConsole`.
-- `java.util.stream` call sites: served by a minimal `jdk-extras` stream implementation.
+| File | Change | Why |
+|---|---|---|
+| `xyz/znix/xftl/game/InGameState.java` | `cloneMessage.isBlank()` → `trim().isEmpty()` | `String.isBlank` (Java 11) absent |
+| `xyz/znix/xftl/game/MainGame.java` | `.strip()` → `.trim()` when reading `ftl-path.txt` | `String.strip` (Java 11) absent |
+| `xyz/znix/xftl/modding/SlipstreamPatcher.kt` (`SlipstreamZipMod`, `PatchedXMLCache`) | `zip.stream()` → `Collections.list(zip.entries()).stream()`; `entry.lastModifiedTime.toMillis()` → `entry.time` | the runtime's `ZipFile`/`ZipEntry` have no `stream()` / `FileTime` |
+| `xyz/znix/xftl/devutil/ConsoleCommand.kt` | each console command registration wrapped in try/catch (warning + skip) | parameter annotations are not retained by the Clearwing runtime, so commands relying on `@ParType` cannot be described; they must not abort startup |
+| `org.lwjgl.openal.AL.createCapabilities` (Android shim too) | returns an `ALCapabilities` like LWJGL | engine compiled against the LWJGL API |
+| `org.lwjgl.openal.AL10.alSourceUnqueueBuffers` (Android shim) | returns void, raises `AL_INVALID_VALUE` | same |

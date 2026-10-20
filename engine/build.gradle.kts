@@ -19,8 +19,10 @@ dependencies {
     api(files("libs/jorbis-core.jar"))
     // @NotNull/@Nullable annotations used in engine sources
     implementation("org.jetbrains:annotations:24.0.1")
-    // Slipstream logging; the Switch build substitutes a two-class shim for the API
-    implementation("org.slf4j:slf4j-api:1.7.25")
+    // Slipstream logging: API at compile time only. Android adds slf4j-api + a binding, the Switch
+    // build ships a two-class stand-in (switch/src/main/java/org/slf4j).
+    compileOnly("org.slf4j:slf4j-api:1.7.25")
+    testRuntimeOnly("org.slf4j:slf4j-api:1.7.25")
     implementation(kotlin("stdlib"))
     // LWJGL is an API contract only: Android ships GLES/SoftAL shims, the Switch native bindings.
     compileOnly(platform("org.lwjgl:lwjgl-bom:3.3.2"))
@@ -45,13 +47,17 @@ sourceSets {
 }
 
 java {
+    // Java sources use Java 16+ syntax (pattern-matching instanceof); their class files carry no
+    // attribute the transpiler's ASM7 visitor rejects.
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
 }
 
 kotlin {
     compilerOptions {
-        jvmTarget.set(JvmTarget.JVM_17)
+        // JVM 11 class files for Kotlin: on JVM 17 sealed classes get a PermittedSubclasses
+        // attribute, which the Clearwing transpiler's ASM7 visitor rejects.
+        jvmTarget.set(JvmTarget.JVM_11)
         // Same bytecode constraints as switch/: no invokedynamic beyond what Clearwing supports.
         freeCompilerArgs.addAll("-Xlambdas=class", "-Xsam-conversions=class", "-Xstring-concat=inline")
     }

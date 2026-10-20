@@ -44,4 +44,15 @@ public final class SwitchNative {
 
     /** libnx HidNpadButton bit mask of buttons currently held. */
     public static native long padButtonsHeld();
+
+    /** Left stick axes in -1..1 (desktop: 0). */
+    public static native float padLeftStickX();
+
+    public static native float padLeftStickY();
+
+    /** Right stick vertical axis in -1..1, used for wheel scrolling (desktop: 0). */
+    public static native float padRightStickY();
+
+    /** "romfs:" on the Switch, "romfs" (directory next to the executable) on desktop. */
+    public static native String romfsRoot();
 }

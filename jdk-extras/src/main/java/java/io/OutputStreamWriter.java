@@ -50,6 +50,11 @@ public class OutputStreamWriter extends Writer {
         this.enc = charset.displayName();
     }
 
+    public OutputStreamWriter(OutputStream os, java.nio.charset.CharsetEncoder encoder) {
+        this.os = os;
+        this.enc = encoder.charset().displayName();
+    }
+
     public void close() throws IOException {
         os.close();
     }

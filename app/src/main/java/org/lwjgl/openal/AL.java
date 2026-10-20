@@ -1,7 +1,8 @@
 package org.lwjgl.openal;
 
 public class AL {
-    public static void createCapabilities(ALCCapabilities caps) {
-        // no-op: the software implementation needs no capabilities probing
+    public static ALCapabilities createCapabilities(ALCCapabilities caps) {
+        // no capabilities probing: openal-soft / the software mixer support everything the engine uses
+        return new ALCapabilities();
     }
 }

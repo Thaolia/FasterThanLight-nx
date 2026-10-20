@@ -1066,7 +1066,7 @@ public class ModUtilities {
                         badStart = m.end();
                     } else if (i == lineNum) {
                         badEnd = m.start();
-                        badLine = srcBuf.substring(badStart, badEnd);
+                        badLine = srcBuf.subSequence(badStart, badEnd).toString(); // Wormhole NX: StringBuffer.substring is absent from the Clearwing runtime
                     }
                 }
                 String msg = String.format("Fix this and try again:\n%s", e.toString());

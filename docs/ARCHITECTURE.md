@@ -11,9 +11,13 @@
 
 ## Build pipeline (`switch/build.gradle.kts`)
 
-1. `classes` — Kotlin 1.9.10 / Java 17 compile. Kotlin flags `-Xlambdas=class -Xsam-conversions=class
-   -Xstring-concat=inline` and javac `-XDstringConcat=inline` keep `invokedynamic` out of the bytecode
-   (Clearwing supports only `LambdaMetafactory` and `StringConcatFactory` bootstraps).
+1. `classes` — Kotlin 1.9.10 with **`jvmTarget 11`** (the transpiler reads bytecode with an ASM7
+   visitor, which rejects the `PermittedSubclasses` attribute Kotlin emits for sealed classes on JVM
+   17) and javac 17 for the Java sources (they use Java 16 syntax and carry no such attribute);
+   `kotlin.jvm.target.validation.mode=warning` allows the mixed targets. Kotlin flags `-Xlambdas=class
+   -Xsam-conversions=class -Xstring-concat=inline` and javac `-XDstringConcat=inline` keep
+   `invokedynamic` out of the bytecode (Clearwing supports only `LambdaMetafactory` and
+   `StringConcatFactory` bootstraps).
 2. `extractClearwingRuntime` — pulls `java/**` and `regexodus/**` out of the transpiler fat jar
    (`com.thelogicmaster.clearwing-vm:transpiler:v3.1.3`, JitPack) into `clearwing-runtime.jar`.
    Clearwing's `java.*` runtime is not published separately.
@@ -61,19 +65,41 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
 - GC thresholds are overridden with `-D` in `CMakeLists.txt` (`GC_HEAP_THRESHOLD` 384 MiB,
   `GC_HEAP_OOM_THRESHOLD` 1 GiB, `GC_MEM_THRESHOLD` 64 MiB); the Clearwing defaults assume gigabytes.
 
-## Platform layer (Phase 1 state)
+## Platform layer (`switch/src/main`)
 
-`SwitchNative.cpp`:
-- Switch: EGL over `nwindowGetDefault()`, `EGL_OPENGL_API`, core profile 4.3 (falls back to 3.3),
-  depth 24 / stencil 8, `gladLoadGL()` from `switch-glad`; `padConfigureInput` + `padUpdate`,
-  `hidGetTouchScreenStates` (up to 16 fingers, id/x/y triples); `appletMainLoop()` drives exit;
-  `userAppInit` does `romfsInit`, `socketInitializeDefault`, `nxlinkStdio`.
-- Desktop: SDL2 window + `SDL_GL_CreateContext` (4.3 → 3.3 core), vendored glad loader, mouse =
-  one finger, keyboard = pad buttons (Escape = Plus, Enter = A, Backspace = B, Space = X, Tab = Y,
-  arrows = D-pad) using libnx `HidNpadButton` bit positions.
-- Data root: `sdmc:/switch/wormhole` (Switch) / `./sdmc/switch/wormhole` (desktop); `log.txt` there.
+- `SwitchLauncher` (main): `SwitchNative.init` (EGL / SDL2 window + GL context), applet-mode refusal,
+  installs `SwitchPlatform`, the kXML2 `XmlParsers.readerFactory`, the romfs `XftlResources.opener`
+  (`romfs:/resources/**`), creates `sdmc:/switch/wormhole/{ProjectWormhole,mods}`, writes
+  `ftl-path.txt` when `sdmc:/switch/wormhole/ftl.dat` exists, then runs `SwitchGameContainer`.
+- `SwitchGameContainer`: Java-owned loop — `SwitchInput.drainEvents/postUpdate`, `game.update`,
+  clear + `game.render` straight into the 1280x720 surface, `SwitchNative.update()` (swap + poll),
+  `SwitchInput.pollNative()`. GL base state and `ShaderProgramme.SHADER_SCREEN_SIZE` as on Android.
+- `SwitchInput`: AndroidInput's gesture logic (deferred press, click-vs-drag slop, 450 ms long-press
+  = right click, second finger = wheel) fed by a per-frame finger diff of libnx touch state, plus a
+  controller cursor (left stick), A/B = left/right button, X = space, Y = enter, D-pad = arrows,
+  L/R + right stick = wheel, Plus = escape, Minus = tab.
+- `SwitchPlatform`: data under `sdmc:/switch/wormhole` (desktop: `./sdmc/switch/wormhole`), touch UI
+  on, save transfer through the fixed `continue.sav` next to the data.
+- `NativeLogSink`: engine `Log` → `SwitchNative.log` (stdout / nxlink + `log.txt`).
+- `org.lwjgl.*` stand-ins: `GL11/GL12/GL20/GL30`, `AL10/AL11/ALC10`, `BufferUtils`, `MemoryUtil`,
+  `GLFW` constants, `Platform` — inline Clearwing natives over glad / openal-soft;
+  `NativeBuffers.address()` gives LWJGL's "address + position" pointer and keeps null buffers safe.
+- `org.slf4j` two-class stand-in for Slipstream's logging (API only in `engine`).
+- `SwitchNative.cpp`: Switch = EGL over `nwindowGetDefault()`, core 4.3 → 3.3, depth 24 / stencil 8,
+  `gladLoadGL()`, `padUpdate` + `hidGetTouchScreenStates`, sticks, `appletMainLoop`; desktop = SDL2
+  window, mouse = one finger, keyboard = pad buttons (Escape = Plus, Enter = A, Backspace = B,
+  Space = X, Tab = Y, arrows = D-pad) with libnx `HidNpadButton` bit positions.
 
-Java owns the main loop (`SwitchLauncher.main`): `while (SwitchNative.update()) { ... }`.
+## jdk-extras (what the Clearwing runtime lacks)
+
+`java.io.OutputStreamWriter` (+Charset ctor), `java.io.RandomAccessFile` (real, inline natives over
+`FILE*`), `java.nio.charset.Charset` (+`name()`), `java.nio.file.{Path (of→Paths), Paths, UnixPath,
+Files, StandardOpenOption, StandardCopyOption, FileVisitOption, *Exception}`,
+`java.nio.file.attribute.{BasicFileAttributes, FileAttribute, FileTime}`, `java.util.Collection`
+(+`stream()`), `java.util.stream.{Stream, Collector, Collectors}` (eager, list-backed),
+`org.xml.sax.**` (public-domain SAX2 interfaces), `javax.xml.XMLConstants`,
+`com.pocketwormhole.nx.xml.{KXmlSaxReader, KXmlReaderFactory}` (JDOM2 over kXML2 / XmlPull jars).
+Compiled with `-source 8` against the runtime minus the overridden classes as boot class path.
 
 ## libffi for the Switch (one-time)
 

@@ -15,6 +15,9 @@ public class Charset implements Comparable<Charset> {
 
     private final String name;
 
+    /** Slipstream probes this encoding when validating mod text. */
+    private static final Charset WINDOWS_1252 = new Charset("windows-1252");
+
     public Charset(String name) {
         this.name = name;
     }
@@ -60,6 +63,7 @@ public class Charset implements Comparable<Charset> {
             case "UTF-16LE": return StandardCharsets.UTF_16LE;
             case "UTF-16BE": return StandardCharsets.UTF_16BE;
             case "US-ASCII": case "ASCII": return StandardCharsets.US_ASCII;
+            case "windows-1252": case "Windows-1252": case "Cp1252": case "cp1252": return WINDOWS_1252;
             default: throw new UnsupportedCharsetException(name);
         }
     }
@@ -73,7 +77,7 @@ public class Charset implements Comparable<Charset> {
     }
 
     public CharsetEncoder newEncoder() {
-        throw new UnsupportedOperationException();
+        return new CharsetEncoder(this);
     }
 
     @Override

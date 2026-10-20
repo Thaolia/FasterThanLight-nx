@@ -2785,7 +2785,7 @@ public class InGameState extends MainGame.GameState {
 
             if (player.getClonebay() != null) {
                 String cloneMessage = info.getCloneText().resolve(Random.Default);
-                if (!cloneMessage.isBlank()) {
+                if (!cloneMessage.trim().isEmpty()) { // isBlank: Java 11, absent from the Clearwing runtime
                     shipUI.showSyntheticDialogue(new DialogueWindow.SyntheticEvent(cloneMessage));
                 }
 

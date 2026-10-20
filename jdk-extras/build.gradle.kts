@@ -15,6 +15,10 @@ val clearwingRuntime: Configuration by configurations.creating {
 
 dependencies {
     transpiler("com.thelogicmaster.clearwing-vm:transpiler:v3.1.3")
+    // Compile-time only: the Switch XML stack (SAX interfaces here + kXML2/XmlPull jars) and the
+    // JDOM factory interface implemented by the kXML2 bridge. Shipped through :switch.
+    compileOnly("org.jdom:jdom2:2.0.6.1")
+    compileOnly("net.sf.kxml:kxml2:2.3.0")
 }
 
 val buildRoot: String = providers.gradleProperty("wormhole.buildRoot")
@@ -33,16 +37,38 @@ artifacts {
     add(clearwingRuntime.name, extractClearwingRuntime)
 }
 
+// javac resolves java.* types from the boot class path before the sources being compiled, so the
+// compile-time runtime jar must not contain the classes this module overrides.
+val overriddenClasses: List<String> = fileTree("src/main/java") {
+    include("java/**/*.java", "javax/**/*.java")
+}.files.map { file ->
+    file.relativeTo(file("src/main/java")).path.replace(File.separatorChar, '/').removeSuffix(".java")
+}
+
+val clearwingRuntimeForCompile by tasks.registering(Jar::class) {
+    description = "Clearwing runtime minus the classes overridden here (javac boot class path)"
+    archiveFileName.set("clearwing-runtime-compile.jar")
+    destinationDirectory.set(layout.buildDirectory)
+    from(zipTree(transpiler.singleFile)) {
+        include("java/**", "regexodus/**")
+        exclude { element ->
+            val path = element.path
+            overriddenClasses.any { cls -> path == "$cls.class" || path.startsWith("$cls$") }
+        }
+    }
+}
+
 java {
     sourceCompatibility = JavaVersion.VERSION_1_8
     targetCompatibility = JavaVersion.VERSION_1_8
 }
 
 tasks.withType<JavaCompile>().configureEach {
-    dependsOn(extractClearwingRuntime)
+    dependsOn(clearwingRuntimeForCompile)
     options.release.set(null as Int?)
+    options.encoding = "UTF-8"
     options.compilerArgs.addAll(listOf(
-        "-Xbootclasspath:" + extractClearwingRuntime.get().archiveFile.get().asFile.absolutePath,
+        "-Xbootclasspath:" + clearwingRuntimeForCompile.get().archiveFile.get().asFile.absolutePath,
         "-Xlint:-options",
     ))
 }

@@ -33,16 +33,27 @@ dependencies {
     proguard("com.guardsquare:proguard-base:7.7.0")
     clearwingRuntime(project(mapOf("path" to ":jdk-extras", "configuration" to "clearwingRuntime")))
     implementation(kotlin("stdlib"))
+    implementation(project(":engine"))
+    // Runtime additions (kXML2 SAX bridge for XmlParsers) are compile-time only here: they reach
+    // the Switch through the transpiler input, not the JVM runtime classpath.
+    compileOnly(project(":jdk-extras"))
+    // Pure-Java XML pull parser used behind JDOM2 on the Switch (no JAXP in the Clearwing runtime);
+    // the kxml2 jar bundles the org.xmlpull.v1 interfaces.
+    implementation("net.sf.kxml:kxml2:2.3.0")
 }
 
 java {
+    // Java sources use Java 16+ syntax (pattern-matching instanceof); their class files carry no
+    // attribute the transpiler's ASM7 visitor rejects.
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
 }
 
 kotlin {
     compilerOptions {
-        jvmTarget.set(JvmTarget.JVM_17)
+        // JVM 11 class files for Kotlin: on JVM 17 sealed classes get a PermittedSubclasses
+        // attribute, which the Clearwing transpiler's ASM7 visitor rejects.
+        jvmTarget.set(JvmTarget.JVM_11)
         // Keep invokedynamic out of the bytecode where Kotlin offers a class-based alternative:
         // Clearwing only supports LambdaMetafactory and StringConcatFactory bootstraps.
         freeCompilerArgs.addAll("-Xlambdas=class", "-Xsam-conversions=class", "-Xstring-concat=inline")
@@ -71,14 +82,18 @@ val shrink by tasks.registering(JavaExec::class) {
     classpath = proguard
     mainClass.set("proguard.ProGuard")
     doFirst {
+        // ProGuard's own up-to-date check would keep a jar left truncated by a failed run.
+        delete(shrunkJar)
         val classDirs = sourceSets.main.get().output.classesDirs.files.filter { it.isDirectory }
         val libs = configurations.runtimeClasspath.get().files.filter { it.isFile }
-        val injars = (classDirs + libs).joinToString(File.pathSeparator) { it.absolutePath + "(!META-INF/**)" }
+        // Classes only: the engine resources travel through romfs, not through the transpiler.
+        val injars = (classDirs + libs).joinToString(File.pathSeparator) { it.absolutePath + "(**.class)" }
         // jdk-extras goes first so its overrides shadow the bundled runtime classes; it is a library
         // here (never shrunk) and is handed to the transpiler as a second --input below.
         val libraryjars = listOf(jdkExtrasJar(), clearwingRuntime.singleFile).joinToString(File.pathSeparator) { it.absolutePath }
         args(
             "@" + file("proguard.pro").absolutePath,
+            "-forceprocessing",
             "-injars", injars,
             "-outjars", shrunkJar.get().asFile.absolutePath,
             "-libraryjars", libraryjars,
@@ -98,18 +113,20 @@ val transpile by tasks.registering {
             // Later inputs win: jdk-extras overrides the runtime classes bundled in the transpiler.
             args(listOf("--input", shrunkJar.get().asFile.absolutePath, jdkExtrasJar().absolutePath) + listOf(
                 "--output", distDir.absolutePath,
-                "--source", file("src/main/java").absolutePath,
+                "--source", file("src/main/java").absolutePath, rootProject.file("jdk-extras/src/main/java").absolutePath,
                 "--config", file("switch.json").absolutePath,
             ))
         }
         copy { from("src/main/cpp"); into(File(distDir, "src/native")) }
         copy { from("CMakeLists.txt", "icon.jpg"); into(distDir) }
         copy { from("src/main/romfs"); into(File(distDir, "romfs")) }
+        // Engine resources (shaders, baked data, fonts, XML) -> romfs:/resources/**
+        copy { from(rootProject.file("engine/src/main/resources")); into(File(distDir, "romfs/resources")) }
         File(distDir, "romfs").mkdirs()
         File(distDir, "romfs/version.txt").writeText("$appName $version\n")
         cppDir.mkdirs()
         // --checksum: only files whose content changed are rewritten, so CMake rebuilds incrementally.
-        bash(distDir.parentFile, "rsync -crh --delete --checksum --exclude '/build-*' '${distDir.absolutePath}/' '${cppDir.absolutePath}/'")
+        bash(distDir.parentFile, "rsync -crh --delete --checksum --exclude '/build-*' --exclude '/sdmc' --exclude '/*.log' '${distDir.absolutePath}/' '${cppDir.absolutePath}/'")
     }
 }
 

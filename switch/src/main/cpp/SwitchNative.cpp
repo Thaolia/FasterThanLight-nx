@@ -462,4 +462,36 @@ jlong SM_com_pocketwormhole_nx_SwitchNative_padButtonsHeld_R_long(jcontext ctx) 
     return (jlong) gButtonsHeld;
 }
 
+jfloat SM_com_pocketwormhole_nx_SwitchNative_padLeftStickX_R_float(jcontext ctx) {
+#ifdef __SWITCH__
+    return padGetStickPos(&gPad, 0).x / 32767.0f;
+#else
+    return 0.0f;
+#endif
+}
+
+jfloat SM_com_pocketwormhole_nx_SwitchNative_padLeftStickY_R_float(jcontext ctx) {
+#ifdef __SWITCH__
+    return padGetStickPos(&gPad, 0).y / 32767.0f;
+#else
+    return 0.0f;
+#endif
+}
+
+jfloat SM_com_pocketwormhole_nx_SwitchNative_padRightStickY_R_float(jcontext ctx) {
+#ifdef __SWITCH__
+    return padGetStickPos(&gPad, 1).y / 32767.0f;
+#else
+    return 0.0f;
+#endif
+}
+
+jobject SM_com_pocketwormhole_nx_SwitchNative_romfsRoot_R_java_lang_String(jcontext ctx) {
+#ifdef __SWITCH__
+    return (jobject) stringFromNative(ctx, "romfs:");
+#else
+    return (jobject) stringFromNative(ctx, "romfs");
+#endif
+}
+
 } // extern "C"

@@ -64,10 +64,11 @@ else()
     pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
     pkg_check_modules(ZZIP REQUIRED IMPORTED_TARGET zziplib)
     pkg_check_modules(FFI REQUIRED IMPORTED_TARGET libffi)
+    pkg_check_modules(OPENAL REQUIRED IMPORTED_TARGET openal)
     find_package(ZLIB REQUIRED)
     find_package(Threads REQUIRED)
     target_include_directories(${PROJECT_NAME} PRIVATE src/native/glad/include)
     target_link_libraries(${PROJECT_NAME} PRIVATE
-        PkgConfig::SDL2 PkgConfig::ZZIP PkgConfig::FFI ZLIB::ZLIB Threads::Threads ${CMAKE_DL_LIBS}
+        PkgConfig::SDL2 PkgConfig::ZZIP PkgConfig::FFI PkgConfig::OPENAL ZLIB::ZLIB Threads::Threads ${CMAKE_DL_LIBS}
     )
 endif()
