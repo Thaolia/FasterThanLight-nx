@@ -49,7 +49,11 @@ class MainActivity : Activity() {
         org.lwjgl.openal.SoftAL.dumpDir = filesDir
 
         val baseDir: Path = filesDir.toPath()
-        PlatformSpecific.setBaseDir(baseDir)
+        org.newdawn.slick.util.Log.setSink(AndroidLogSink)
+        org.newdawn.slick.util.Log.setDebugEnabled(org.lwjgl.openal.SoftAL.isDumping())
+        AndroidPlatform.baseDir = baseDir
+        PlatformSpecific.install(AndroidPlatform)
+        org.newdawn.slick.opengl.ImageDataFactory.setProvider { org.newdawn.slick.opengl.AndroidImageData() }
 
         // Route engine resource loads to the APK assets
         XftlResources.opener = { path ->
@@ -177,7 +181,7 @@ class MainActivity : Activity() {
 
         val view = GameSurfaceView(this, container, input)
         surfaceView = view
-        xyz.znix.xftl.sys.AndroidPlatform.saveTransfer = saveTransfer
+        AndroidPlatform.saveTransfer = saveTransfer
         root.addView(view, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT

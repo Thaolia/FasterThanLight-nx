@@ -62,15 +62,18 @@ android {
 }
 
 dependencies {
-    // XML parsing (engine + slipstream)
-    implementation("org.jdom:jdom2:2.0.6.1")
-    // jorbis/jogg classes (minus the engine's patched VorbisFile, which is
-    // compiled from sources in-tree)
-    implementation(files("libs/jorbis-core.jar"))
-    // @NotNull/@Nullable annotations used in engine sources
-    implementation("org.jetbrains:annotations:24.0.1")
-    // Slipstream deps
-    implementation("org.slf4j:slf4j-api:1.7.25")
+    // Engine, Slipstream, decoders, JDOM and jorbis come from the shared engine module;
+    // this module adds the Android shims for org.lwjgl.* and the activity.
+    implementation(project(":engine"))
+    // SLF4J binding for Slipstream's logging
     implementation("org.slf4j:slf4j-jdk14:1.7.25")
-    implementation("com.fasterxml.jackson.core:jackson-databind:2.12.7.1")
 }
+
+// The engine's resources (shaders, baked data, fonts, XML) are packaged as Android assets under
+// assets/resources/, where MainActivity's XftlResources opener expects them.
+val stageEngineAssets by tasks.registering(Copy::class) {
+    from(rootProject.file("engine/src/main/resources"))
+    into(layout.buildDirectory.dir("engine-assets/resources"))
+}
+android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("engine-assets"))
+tasks.named("preBuild") { dependsOn(stageEngineAssets) }

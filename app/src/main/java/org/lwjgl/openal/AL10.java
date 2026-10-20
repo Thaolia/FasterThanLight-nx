@@ -239,10 +239,16 @@ public class AL10 {
      * calls {@link #alSourceQueueBuffers} with the same buffer afterwards and
      * expects the written names to be read back from position.
      */
-    public static int alSourceUnqueueBuffers(int source, IntBuffer buffers) {
+    public static void alSourceUnqueueBuffers(int source, IntBuffer buffers) {
+        // Same signature as LWJGL (void): unqueues buffers.remaining() names, or raises
+        // AL_INVALID_VALUE when fewer buffers have been processed, like a real OpenAL.
         Source s = SoftAL.get().getSource(source);
-        if (s == null) return 0;
-        int n = Math.min(buffers.remaining(), s.processedInQueue());
+        if (s == null) {
+            lastError = AL_INVALID_NAME;
+            return;
+        }
+        int requested = buffers.remaining();
+        int n = Math.min(requested, s.processedInQueue());
         int written = 0;
         for (int i = 0; i < n; i++) {
             SoftAL.QueuedBuffer qb = s.unqueueOneProcessed();
@@ -250,7 +256,9 @@ public class AL10 {
             buffers.put(buffers.position() + written, qb.bufferId);
             written++;
         }
-        return written;
+        if (written < requested) {
+            lastError = AL_INVALID_VALUE;
+        }
     }
 
     // ---- listener ----

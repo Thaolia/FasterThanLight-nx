@@ -17,6 +17,8 @@ dependencyResolutionManagement {
 rootProject.name = "PocketWormhole"
 
 // Nintendo Switch homebrew port (Clearwing VM transpile -> devkitA64 -> NRO)
+// Project Wormhole engine as a plain JVM library (shared by the Android and Switch ports)
+include(":engine")
 include(":jdk-extras")
 include(":switch")
 
