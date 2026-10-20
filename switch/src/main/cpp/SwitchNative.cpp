@@ -22,7 +22,9 @@
 #include <EGL/eglext.h>
 #else
 #include <SDL2/SDL.h>
+#include <algorithm>
 #include <cstdlib>
+#include <string>
 #include <vector>
 #endif
 
@@ -278,9 +280,13 @@ void initInput() {
 }
 
 bool gQuitRequested = false;
+static uint64_t gScriptButtonsHeld = 0;
+extern uint64_t gScriptButtons;
 
 void pollInput() {
     gButtonsDown = 0;
+    gButtonsHeld &= ~gScriptButtonsHeld;
+    gScriptButtonsHeld = 0;
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
         switch (event.type) {
@@ -317,6 +323,12 @@ void pollInput() {
                 break;
         }
     }
+    if (gScriptButtons) {
+        gButtonsDown |= gScriptButtons;
+        gButtonsHeld |= gScriptButtons;
+        gScriptButtonsHeld = gScriptButtons;
+        gScriptButtons = 0;
+    }
     gTouchCount = 0;
     if (gMouseDown) {
         gTouches[0] = 0;
@@ -326,18 +338,10 @@ void pollInput() {
     }
 }
 
-// Headless verification aid: WORMHOLE_DUMP_DIR=<dir> writes a few frames as binary PPM files.
-static void dumpFrameIfRequested() {
+// Headless verification aid: WORMHOLE_DUMP_DIR=<dir> receives binary PPM dumps of the back buffer.
+static void dumpFrame(const char *name) {
     static const char *dir = getenv("WORMHOLE_DUMP_DIR");
     if (!dir) {
-        return;
-    }
-    static const long wanted[] = {10, 60, 180, 420, 900, 1800, 3600};
-    bool dump = false;
-    for (long f : wanted) {
-        dump |= f == gFrame;
-    }
-    if (!dump) {
         return;
     }
     std::vector<unsigned char> pixels((size_t) gWidth * gHeight * 3);
@@ -345,7 +349,7 @@ static void dumpFrameIfRequested() {
     glReadBuffer(GL_BACK);
     glReadPixels(0, 0, gWidth, gHeight, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
     char path[1024];
-    snprintf(path, sizeof path, "%s/frame_%04ld.ppm", dir, gFrame);
+    snprintf(path, sizeof path, "%s/frame_%s.ppm", dir, name);
     FILE *f = fopen(path, "wb");
     if (!f) {
         return;
@@ -358,10 +362,129 @@ static void dumpFrameIfRequested() {
     printf("frame %ld dumped to %s\n", gFrame, path);
 }
 
+static void dumpFrameIfRequested() {
+    static const long wanted[] = {10, 60, 180, 420, 900, 1800, 3600};
+    for (long f : wanted) {
+        if (f == gFrame) {
+            char name[16];
+            snprintf(name, sizeof name, "%04ld", gFrame);
+            dumpFrame(name);
+        }
+    }
+}
+
+// Scripted input (headless verification): WORMHOLE_SCRIPT=<file>, one event per line,
+// "<ms> <command> [args]" with ms counted from the first frame. Commands: down x y, up, move x y,
+// click x y (down, then up 120 ms later), key <glfw code> [char|space], type <text> (one
+// character per frame, letters/digits/punctuation of the US layout), button <libnx bit>,
+// dump <name>, log <text>, quit. '#' starts a comment.
+struct ScriptEvent {
+    long at;
+    std::string cmd;
+    std::string args;
+};
+static std::vector<ScriptEvent> gScript;
+static size_t gScriptNext = 0;
+static std::vector<int> gScriptKeys;   // (glfw key, char) pairs waiting for the Java side
+uint64_t gScriptButtons = 0;           // pad buttons pressed by the script for one frame
+
+static int glfwKeyForChar(char c) {
+    if (c >= 'a' && c <= 'z') return c - 'a' + 'A';
+    if (c == '_') return '-';
+    if (c == '~') return '`';
+    return (unsigned char) c;
+}
+
+static void loadScript() {
+    const char *path = getenv("WORMHOLE_SCRIPT");
+    if (!path) {
+        return;
+    }
+    FILE *f = fopen(path, "r");
+    if (!f) {
+        printf("script: cannot open %s\n", path);
+        return;
+    }
+    char line[1024];
+    while (fgets(line, sizeof line, f)) {
+        char *hash = strchr(line, '#');
+        if (hash) {
+            *hash = 0;
+        }
+        long at;
+        char cmd[32];
+        int consumed = 0;
+        if (sscanf(line, "%ld %31s %n", &at, cmd, &consumed) < 2) {
+            continue;
+        }
+        std::string args = line + consumed;
+        while (!args.empty() && (args.back() == '\n' || args.back() == '\r' || args.back() == ' ')) {
+            args.pop_back();
+        }
+        std::string command = cmd;
+        if (command == "click") {
+            gScript.push_back({at, "down", args});
+            gScript.push_back({at + 120, "up", ""});
+        } else if (command == "type") {
+            long t = at;
+            for (char c : args) {
+                char key[32];
+                snprintf(key, sizeof key, "%d %c", glfwKeyForChar(c), c == ' ' ? '_' : c);
+                if (c == ' ') {
+                    snprintf(key, sizeof key, "32 space");
+                }
+                gScript.push_back({t, "key", key});
+                t += 20;
+            }
+        } else {
+            gScript.push_back({at, command, args});
+        }
+    }
+    fclose(f);
+    std::stable_sort(gScript.begin(), gScript.end(), [](const ScriptEvent &a, const ScriptEvent &b) { return a.at < b.at; });
+    printf("script: %zu events from %s\n", gScript.size(), path);
+}
+
+static void runScript() {
+    long now = (long) (SDL_GetTicks() - gFirstFrameTicks);
+    while (gScriptNext < gScript.size() && gScript[gScriptNext].at <= now) {
+        const ScriptEvent &ev = gScript[gScriptNext++];
+        const char *a = ev.args.c_str();
+        if (ev.cmd == "down") {
+            sscanf(a, "%d %d", &gMouseX, &gMouseY);
+            gMouseDown = true;
+        } else if (ev.cmd == "up") {
+            gMouseDown = false;
+        } else if (ev.cmd == "move") {
+            sscanf(a, "%d %d", &gMouseX, &gMouseY);
+        } else if (ev.cmd == "key") {
+            int key = 0;
+            char ch[16] = {0};
+            sscanf(a, "%d %15s", &key, ch);
+            int c = ch[0] == 0 ? 0 : (strcmp(ch, "space") == 0 ? ' ' : (unsigned char) ch[0]);
+            gScriptKeys.push_back(key);
+            gScriptKeys.push_back(c);
+        } else if (ev.cmd == "button") {
+            int bit = 0;
+            sscanf(a, "%d", &bit);
+            gScriptButtons |= 1ull << bit;
+        } else if (ev.cmd == "dump") {
+            dumpFrame(a);
+        } else if (ev.cmd == "log") {
+            printf("script @%ld: %s\n", now, a);
+        } else if (ev.cmd == "quit") {
+            gQuitRequested = true;
+        }
+        printf("script @%ld ms (frame %ld): %s %s\n", now, gFrame, ev.cmd.c_str(), a);
+    }
+}
+
 bool presentAndContinue() {
     if (gFrame == 0) {
         gFirstFrameTicks = SDL_GetTicks();
+        loadScript();
     }
+    runScript();
     dumpFrameIfRequested();
     gFrame++;
     SDL_GL_SwapWindow(gWindow);
@@ -489,6 +612,26 @@ void SM_com_pocketwormhole_nx_SwitchNative_clearColor_float_float_float(jcontext
 
 jint SM_com_pocketwormhole_nx_SwitchNative_touchCount_R_int(jcontext ctx) {
     return gTouchCount;
+}
+
+jint SM_com_pocketwormhole_nx_SwitchNative_scriptKeyCount_R_int(jcontext ctx) {
+#ifdef __SWITCH__
+    return 0;
+#else
+    return (jint) (gScriptKeys.size() / 2);
+#endif
+}
+
+void SM_com_pocketwormhole_nx_SwitchNative_scriptKeyData_Array1_int(jcontext ctx, jobject out) {
+#ifndef __SWITCH__
+    jarray array = (jarray) out;
+    int n = (int) gScriptKeys.size();
+    if (n > array->length) {
+        n = array->length;
+    }
+    memcpy(array->data, gScriptKeys.data(), (size_t) n * sizeof(jint));
+    gScriptKeys.clear();
+#endif
 }
 
 void SM_com_pocketwormhole_nx_SwitchNative_touchData_Array1_int(jcontext ctx, jobject out) {

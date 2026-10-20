@@ -20,8 +20,10 @@ with Clearwing VM. The approved phase plan and its gates are in
   decision for the user (master is a mid-refactor WIP).
 - Verify on the desktop target first (`:switch:runDesktop` runs under WSLg), then build the NRO.
   Prove rendering with `WORMHOLE_DUMP_DIR=<dir>` frame dumps (PPM → PNG with `convert`, then look
-  at them), never with root-window screenshots (they fail under WSLg). Run the desktop binary
-  twice: the second launch must load what the first one saved.
+  at them), never with root-window screenshots (they fail under WSLg). Drive the game headlessly
+  with a `WORMHOLE_SCRIPT` file (clicks, typed console commands, named dumps; format in
+  `docs/ARCHITECTURE.md`) instead of asking the user to click. Run the desktop binary twice: the
+  second launch must load what the first one saved.
   For Ryujinx, launch `Ryujinx.exe` from WSL with the NRO on its virtual SD card, read
   `sdcard\switch\wormhole\log.txt`, and look at `switch/tools/ryujinx_capture.ps1`'s capture.
   Report real-hardware results only after the user ran them; never claim the NRO works on a

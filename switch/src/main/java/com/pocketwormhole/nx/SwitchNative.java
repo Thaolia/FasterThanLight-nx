@@ -36,6 +36,12 @@ public final class SwitchNative {
 
     public static native int touchCount();
 
+    /** Desktop scripted input (WORMHOLE_SCRIPT): queued (GLFW key, char) pairs; always 0 on the Switch. */
+    public static native int scriptKeyCount();
+
+    /** Copies the queued pairs into {@code out} (2 ints per key) and clears the queue. */
+    public static native void scriptKeyData(int[] out);
+
     /** Fills (id, x, y) triples for touchCount() fingers; coordinates are in 1280x720 space. */
     public static native void touchData(int[] out);
 

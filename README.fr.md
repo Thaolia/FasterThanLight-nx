@@ -56,7 +56,8 @@ Prérequis (Linux / WSL2) :
 
 Le binaire desktop (`<buildRoot>/WormholeNX/build-desktop/WormholeNX`) lit `ftl.dat` dans
 `sdmc/switch/wormhole/` à côté de lui (ou le chemin de `ProjectWormhole/ftl-path.txt`) ;
-`WORMHOLE_DUMP_DIR=<dossier>` enregistre quelques images rendues en PPM pour vérifier sans écran.
+`WORMHOLE_DUMP_DIR=<dossier>` enregistre quelques images rendues en PPM pour vérifier sans écran, et
+`WORMHOLE_SCRIPT=<fichier>` rejoue des clics et des touches minutés (voir docs/ARCHITECTURE.md).
 
 Le port Android d'origine reste dans `app/` (activable avec `-PincludeAndroid=true`, nécessite un
 SDK Android) ; son README est dans [docs/ANDROID_README.md](docs/ANDROID_README.md).

@@ -58,7 +58,8 @@ Prerequisites (Linux / WSL2):
 
 The desktop binary (`<buildRoot>/WormholeNX/build-desktop/WormholeNX`) reads `ftl.dat` from
 `sdmc/switch/wormhole/` next to it (or the path in `ProjectWormhole/ftl-path.txt`); set
-`WORMHOLE_DUMP_DIR=<dir>` to dump a few rendered frames as PPM files for headless checks.
+`WORMHOLE_DUMP_DIR=<dir>` to dump a few rendered frames as PPM files for headless checks, and
+`WORMHOLE_SCRIPT=<file>` to replay timed clicks and key presses (see docs/ARCHITECTURE.md).
 
 The upstream Android port still lives in `app/` (opt in with `-PincludeAndroid=true`, needs an
 Android SDK); its README is in [docs/ANDROID_README.md](docs/ANDROID_README.md).

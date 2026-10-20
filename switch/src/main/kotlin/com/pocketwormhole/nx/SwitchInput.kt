@@ -143,6 +143,19 @@ class SwitchInput : Input {
     fun pollNative() {
         pollTouches()
         pollPad()
+        pollScriptKeys()
+    }
+
+    private val scriptKeyBuffer = IntArray(2 * MAX_SCRIPT_KEYS)
+
+    /** Desktop verification scripts type through the same path as the pad's injected keys. */
+    private fun pollScriptKeys() {
+        val count = SwitchNative.scriptKeyCount()
+        if (count <= 0) return
+        SwitchNative.scriptKeyData(scriptKeyBuffer)
+        for (i in 0 until minOf(count, MAX_SCRIPT_KEYS)) {
+            injectKeyPress(scriptKeyBuffer[2 * i], scriptKeyBuffer[2 * i + 1].toChar())
+        }
     }
 
     // ------------------------------------------------------------------ //
@@ -497,6 +510,7 @@ class SwitchInput : Input {
 
     companion object {
         private const val MAX_FINGERS = 16
+        private const val MAX_SCRIPT_KEYS = 64
         private const val CLICK_SLOP = 10
         private const val SCROLL_SCALE = 3.0f
         private const val LONG_PRESS_MS = 450f

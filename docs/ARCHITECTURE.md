@@ -98,7 +98,11 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   Space = X, Tab = Y, arrows = D-pad) with libnx `HidNpadButton` bit positions. Desktop-only
   verification aids: `WORMHOLE_DUMP_DIR=<dir>` writes frames 10/60/180/420/900/1800/3600 as
   `frame_NNNN.ppm` (`glReadPixels` of the back buffer), and the frame count / average fps is
-  printed at shutdown. For Ryujinx, `tools/ryujinx_capture.ps1` (run through `powershell.exe`
+  printed at shutdown. `WORMHOLE_SCRIPT=<file>` replays timed input on the desktop build
+  (`<ms> click x y`, `down/up/move`, `key <glfw code> [char]`, `type <text>`, `button <libnx
+  bit>`, `dump <name>`, `log`, `quit`): mouse events become the single finger, keys go through
+  `SwitchInput.injectKeyPress` like the pad's, so the debug console can be driven (`key 96`,
+  `type event`, `key 257`). For Ryujinx, `tools/ryujinx_capture.ps1` (run through `powershell.exe`
   from WSL) saves a DPI-correct capture of the emulator window to `%TEMP%\ryujinx_shot.png`; the
   guest log is `sdcard\switch\wormhole\log.txt`.
 
