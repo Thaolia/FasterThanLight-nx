@@ -19,7 +19,9 @@ sync with what it prints.
 | `java.util.regex` backed by RegExodus (not fully conformant) | 48 patterns | test in the transpiled desktop build |
 | `System.getProperty` → null except `os.name`/`line.separator`; `getenv` empty; `ProcessBuilder` non-functional | `FTLFinder`, `MainGame.findFtlDat` | acceptable (optional paths) |
 | `Runtime.addShutdownHook` no-op | Slipstream `DelayedDeleteHook` | acceptable |
-| `Class.getEnumConstants()` returns null for engine enums (reads the `$VALUES` field reflectively; field reflection data is only emitted for `nonOptimized` classes) → `new EnumMap(Class)` throws NPE in `getKeyUniverse` | `LivingCrewInfo` (crew generation on START in the hangar), so no new game can start yet | **open** — next step: add the engine packages (or their enums) to `nonOptimized` in `switch/switch.json`, rebuild, rerun the stage-2 script (`WORMHOLE_SCRIPT`: NEW GAME → START → console `event TRAP_BEACON`) |
+| `Enum.getDeclaringClass()` returns null (stub) → `EnumMap(Map)` copy constructor derives a null key type and NPEs in `getKeyUniverse` | `LivingCrew.skills = EnumMap(Skill.entries.associateWith { 0f })`, i.e. crew generation on START in the hangar | jdk-extras overrides `java.lang.Enum` (same fields, working `getDeclaringClass()` via the superclass check for constant-specific bodies) |
+| Runtime-visible annotations: instances are objects of the annotation interface class itself, and `registerClass` builds the interface-dispatch cache for every interface *except the class itself*, so calling an annotation's own members (`cmd.name`) ends in `resolveInterfaceMethod` → `NoSuchMethodError` | `ConsoleCommandProvider` (debug console registration) | `patchClearwingRuntime` (switch/build.gradle.kts) drops the `cls != clazz` exclusion in `Clearwing.cpp`; jdk-extras `Method.getAnnotation` also compares `annotation.getClass()` with the requested type |
+| `Path` default methods (`resolveSibling(String)`, `startsWith/endsWith(String)`, `resolve(String)`) go through `getFileSystem().getPath()`, and there is no default `FileSystem` | `MainGame.writeRunSave` (`resolveSibling("run-save-temp.xml")`) → every run save and `continue.sav` write failed (caught, logged) | jdk-extras `Path` defaults build the other path with `Paths.get` |
 | `java.io.File.renameTo` always returns `false` (stub) | every "write temp file, then move" save path (profile, run save, `continue.sav`, imported saves) | jdk-extras `Files.move` calls `rename(2)` through an inline native first and only then falls back to copy + delete |
 | `java.time.Duration`, `java.util.stream.*` referenced by runtime classes themselves ("Failed to find owner" warnings) | — | warnings only |
 
@@ -60,6 +62,9 @@ sync with what it prints.
 
 ## Observed runtime behaviour
 
+- `Clearwing.cpp` v3.1.3 `registerClass` skips the class itself when filling the interface
+  cache; annotation instances (objects of their interface) therefore cannot dispatch their own
+  members. Patched by `patchClearwingRuntime` together with the assertion below.
 - `Clearwing.cpp` v3.1.3 `runGC` asserts `obj->gcMark <= GC_MARK_COLLECTED` on every unreachable
   object, which cannot hold (an unreachable object keeps its previous non-negative mark): any
   build with assertions enabled aborts on its first collection. `:switch:transpile` rewrites the

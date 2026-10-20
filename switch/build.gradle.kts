@@ -105,12 +105,23 @@ val shrink by tasks.registering(JavaExec::class) {
 // carries its previous (non-negative) mark, so `gcMark <= GC_MARK_COLLECTED` fails on the first
 // collection of any build with asserts enabled (CMAKE_BUILD_TYPE=Debug). Release builds define
 // NDEBUG and never see it. The intended check is the mark range.
+// Second patch: registerClass builds the interface-dispatch cache for every interface of a class
+// except the class itself. Annotation instances are objects of their annotation interface, so
+// calling the annotation's own members (`cmd.name`) went through resolveInterfaceMethod with no
+// cache entry and threw NoSuchMethodError. Including the class itself is harmless for real classes.
 fun patchClearwingRuntime(clearwingCpp: File) {
-    val broken = "assert(obj->vtable > 10 && obj->gcMark <= GC_MARK_COLLECTED);"
-    val fixed = "assert(obj->vtable > 10 && obj->gcMark <= GC_MARK_END);"
-    val text = clearwingCpp.readText()
-    check(text.contains(broken) || text.contains(fixed)) { "Clearwing.cpp runGC assertion not found; runtime version changed?" }
-    clearwingCpp.writeText(text.replace(broken, fixed))
+    val patches = listOf(
+        "assert(obj->vtable > 10 && obj->gcMark <= GC_MARK_COLLECTED);" to
+            "assert(obj->vtable > 10 && obj->gcMark <= GC_MARK_END);",
+        "if (cls != clazz && cls->access & 0x0200) { // ACC_INTERFACE" to
+            "if (cls->access & 0x0200) { // ACC_INTERFACE (Wormhole NX: the class itself too, for annotation instances)",
+    )
+    var text = clearwingCpp.readText()
+    for ((broken, fixed) in patches) {
+        check(text.contains(broken) || text.contains(fixed)) { "Clearwing.cpp pattern not found: $broken (runtime version changed?)" }
+        text = text.replace(broken, fixed)
+    }
+    clearwingCpp.writeText(text)
 }
 
 val transpile by tasks.registering {

@@ -115,7 +115,8 @@ StandardOpenOption, StandardCopyOption, FileVisitOption, *Exception}`,
 `java.nio.file.attribute.{BasicFileAttributes, FileAttribute, FileTime}`, `java.util.Collection`
 (+`stream()`, `removeIf`), `java.util.Base64`, `java.util.logging.{Logger, Level}`,
 `java.util.stream.{Stream (interface), ListStream (eager), Collector, Collectors}`,
-`java.text.BreakIterator`, `java.lang.reflect.{Method (+getParameters), Parameter}`,
+`java.text.BreakIterator`, `java.lang.Enum` (working `getDeclaringClass()`),
+`java.lang.reflect.{Method (+getParameters), Parameter}`,
 `org.xml.sax.**` (public-domain SAX2 interfaces), `javax.xml.{XMLConstants, parsers.*,
 validation.*}` stubs, `com.pocketwormhole.nx.xml.{KXmlSaxReader, KXmlReaderFactory}` (JDOM2 over
 kXML2 / XmlPull jars). Compiled with `-source 8` against the runtime minus the overridden classes

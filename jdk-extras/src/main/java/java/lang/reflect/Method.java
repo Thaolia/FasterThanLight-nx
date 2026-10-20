@@ -151,8 +151,11 @@ public class Method {
     }
 
     public <A extends Annotation> A getAnnotation(Class<?> annotationType) {
+        // Wormhole NX: the transpiler instantiates annotations as objects of the annotation
+        // interface itself and flags its annotationType() as abstract, so calling it through the
+        // interface throws NoSuchMethodError; the instance class is the annotation type.
         for (Annotation annotation: annotations)
-            if (annotationType == annotation.annotationType())
+            if (annotationType == annotation.getClass())
                 return (A)annotation;
         return null;
     }

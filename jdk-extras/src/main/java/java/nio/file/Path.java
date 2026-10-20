@@ -55,13 +55,13 @@ public interface Path extends Comparable<Path>, Iterable<Path>, Watchable {
     boolean startsWith(Path var1);
 
     default boolean startsWith(String other) {
-        return this.startsWith(this.getFileSystem().getPath(other));
+        return this.startsWith(Paths.get(other));
     }
 
     boolean endsWith(Path var1);
 
     default boolean endsWith(String other) {
-        return this.endsWith(this.getFileSystem().getPath(other));
+        return this.endsWith(Paths.get(other));
     }
 
     Path normalize();
@@ -69,7 +69,7 @@ public interface Path extends Comparable<Path>, Iterable<Path>, Watchable {
     Path resolve(Path var1);
 
     default Path resolve(String other) {
-        return this.resolve(this.getFileSystem().getPath(other));
+        return this.resolve(Paths.get(other));
     }
 
     default Path resolveSibling(Path other) {
@@ -82,7 +82,7 @@ public interface Path extends Comparable<Path>, Iterable<Path>, Watchable {
     }
 
     default Path resolveSibling(String other) {
-        return this.resolveSibling(this.getFileSystem().getPath(other));
+        return this.resolveSibling(Paths.get(other));
     }
 
     Path relativize(Path var1);
