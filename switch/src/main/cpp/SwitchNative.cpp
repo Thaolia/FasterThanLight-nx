@@ -538,7 +538,9 @@ extern std::atomic_int64_t allocationsSinceCollection;
 extern "C" int64_t wormholeObjectCount();
 // RandomAccessFile (jdk-extras) read statistics and the GL shims' draw / upload counters.
 extern std::atomic<int64_t> wormholeIoReads, wormholeIoBytes, wormholeIoNanos;
-extern int64_t wormholeDrawCalls, wormholeGlBufferBytes;
+extern int64_t wormholeDrawCalls, wormholeGlBufferBytes, wormholeGlNanos;
+// Per-frame split reported by the game loop (SwitchNative.perfFrameParts) and measured around the swap.
+static int64_t gUpdateNanos = 0, gRenderNanos = 0, gSwapNanos = 0;
 
 static const double PERF_PERIOD_SECONDS = 5.0;
 
@@ -550,7 +552,8 @@ static void recordFrame() {
     static int frames = 0;
     static double sumMs = 0.0, maxMs = 0.0;
     static int64_t gcCount0 = 0, gcNanos0 = 0, allocs0 = 0;
-    static int64_t ioReads0 = 0, ioBytes0 = 0, ioNanos0 = 0, draws0 = 0, glBytes0 = 0;
+    static int64_t ioReads0 = 0, ioBytes0 = 0, ioNanos0 = 0, draws0 = 0, glBytes0 = 0, glNanos0 = 0;
+    static int64_t update0 = 0, render0 = 0, swap0 = 0;
 
     auto now = clock::now();
     if (!started) {
@@ -565,6 +568,10 @@ static void recordFrame() {
         ioNanos0 = wormholeIoNanos;
         draws0 = wormholeDrawCalls;
         glBytes0 = wormholeGlBufferBytes;
+        glNanos0 = wormholeGlNanos;
+        update0 = gUpdateNanos;
+        render0 = gRenderNanos;
+        swap0 = gSwapNanos;
         logf("perf: startup io %lld reads %lld KB %lld ms", (long long) ioReads0, (long long) (ioBytes0 / 1024), (long long) (ioNanos0 / 1000000));
         return;
     }
@@ -584,12 +591,14 @@ static void recordFrame() {
     int64_t allocs = wormholeGcAllocations + allocationsSinceCollection;
     int64_t gcMaxNanos = wormholeGcMaxNanos.exchange(0);
     int64_t ioReads = wormholeIoReads, ioBytes = wormholeIoBytes, ioNanos = wormholeIoNanos;
-    int64_t draws = wormholeDrawCalls, glBytes = wormholeGlBufferBytes;
-    logf("perf: %d frames in %.1f s (%.1f fps), frame avg %.1f ms max %.0f ms | gc %lld runs %lld ms (max %lld ms) | heap %lld MB, %lld objects, %lld allocs | %lld draws/frame, gl %lld KB/frame | io %lld reads %lld KB %lld ms",
+    int64_t draws = wormholeDrawCalls, glBytes = wormholeGlBufferBytes, glNanos = wormholeGlNanos;
+    int64_t update = gUpdateNanos, render = gRenderNanos, swap = gSwapNanos;
+    logf("perf: %d frames in %.1f s (%.1f fps), frame avg %.1f ms max %.0f ms | update %.1f render %.1f swap %.1f ms/frame | gc %lld runs %lld ms (max %lld ms) | heap %lld MB, %lld objects, %lld allocs | %lld draws/frame, gl %lld KB/frame in %.1f ms | io %lld reads %lld KB %lld ms",
          frames, period, frames / period, sumMs / frames, maxMs,
+         (update - update0) / 1e6 / frames, (render - render0) / 1e6 / frames, (swap - swap0) / 1e6 / frames,
          (long long) (gcCount - gcCount0), (long long) ((gcNanos - gcNanos0) / 1000000), (long long) (gcMaxNanos / 1000000),
          (long long) (getHeapUsage() / (1024 * 1024)), (long long) wormholeObjectCount(), (long long) (allocs - allocs0),
-         (long long) ((draws - draws0) / frames), (long long) ((glBytes - glBytes0) / 1024 / frames),
+         (long long) ((draws - draws0) / frames), (long long) ((glBytes - glBytes0) / 1024 / frames), (glNanos - glNanos0) / 1e6 / frames,
          (long long) (ioReads - ioReads0), (long long) ((ioBytes - ioBytes0) / 1024), (long long) ((ioNanos - ioNanos0) / 1000000));
     frames = 0;
     sumMs = 0.0;
@@ -603,6 +612,10 @@ static void recordFrame() {
     ioNanos0 = ioNanos;
     draws0 = draws;
     glBytes0 = glBytes;
+    glNanos0 = glNanos;
+    update0 = update;
+    render0 = render;
+    swap0 = swap;
 }
 
 extern "C" {
@@ -621,9 +634,16 @@ jbool SM_com_pocketwormhole_nx_SwitchNative_init_int_int_R_boolean(jcontext ctx,
 
 jbool SM_com_pocketwormhole_nx_SwitchNative_update_R_boolean(jcontext ctx) {
     recordFrame();
+    auto swapStart = std::chrono::steady_clock::now();
     bool keepRunning = presentAndContinue();
+    gSwapNanos += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - swapStart).count();
     pollInput();
     return keepRunning;
+}
+
+void SM_com_pocketwormhole_nx_SwitchNative_perfFrameParts_long_long(jcontext ctx, jlong updateNanos, jlong renderNanos) {
+    gUpdateNanos += updateNanos;
+    gRenderNanos += renderNanos;
 }
 
 void SM_com_pocketwormhole_nx_SwitchNative_shutdown(jcontext ctx) {

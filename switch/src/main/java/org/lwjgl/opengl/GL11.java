@@ -5,12 +5,15 @@ import org.lwjgl.NativeBuffers;
 import java.nio.ByteBuffer;
 
 /*JNI
+#include <chrono>
 #include <cstdint>
 #include <glad/glad.h>
 
-// Per-frame GL statistics for the platform's `perf:` log line (SwitchNative.cpp).
+// Per-frame GL statistics for the platform's `perf:` log line (SwitchNative.cpp): draw calls,
+// bytes handed to glBufferData, and the time spent inside those calls.
 int64_t wormholeDrawCalls = 0;
 int64_t wormholeGlBufferBytes = 0;
+int64_t wormholeGlNanos = 0;
 */
 
 /**
@@ -136,6 +139,8 @@ public class GL11 {
 
     public static native void glDrawArrays(int mode, int first, int count); /*
         wormholeDrawCalls++;
+        auto start = std::chrono::steady_clock::now();
         glDrawArrays(mode, first, count);
+        wormholeGlNanos += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();
     */
 }

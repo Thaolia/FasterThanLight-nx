@@ -91,6 +91,13 @@ sync with what it prints.
   `gc 0 runs`), and a collection requested meanwhile had to wait for the whole batch. The patch
   erases in chunks of 512 under one lock and reaches a safepoint between chunks; the sweep skips
   objects already marked `COLLECTED`/`FINALIZED`, so a collection between chunks is safe.
+  With that patch the object count dropped instantly but the heap still fell at ~7 MB per 5 s
+  with frames of about a second for 90 s: the per-object `delete` (object + `ObjectMonitor`)
+  was now the slow part. libnx starts `std::thread`s on their creator's core, so the collector
+  was time-sliced against the game thread on core 0 and every allocator-lock handoff cost a
+  scheduler round trip. The patch pins the collection thread to core 2
+  (`svcSetThreadCoreMask`, declared inline so `Clearwing.cpp` needs no libnx header); cores
+  0 to 2 belong to the application.
 
 ## Ryujinx (1.1.1375) and GCC 16's unwinder
 

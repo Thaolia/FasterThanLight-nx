@@ -82,10 +82,23 @@ Second run (commit `124f14c`, first build with `perf:` lines), what the log show
 | one frame of 23.2 s | 453 k allocs in the period, one GC of 135 ms | a load or save, not the GC |
 | after a GC, for ~60 s | 0.6 to 2 fps, frames of 1.1 to 1.8 s, `gc 0 runs`, heap 138 → 61 MB, objects 1.26 M → 480 k, 6 to 19 k allocs per 5 s | the collection thread freeing the batch while the game thread fought it for `objectsLock` (fixed by the chunked erase patch) |
 
-The music warnings line up with every stretch of frames above ~1.1 s. Still unexplained and to be
-read from the next log's new fields: the loads (SD reads vs transpiled PNG decoding: `io` reads /
-KB / ms against the frame time) and the steady 40 to 50 ms in flight (`draws/frame`: every
-`Image.draw` is its own `glBufferData` + `glDrawArrays` through mesa/nouveau).
+The music warnings line up with every stretch of frames above ~1.1 s.
+
+Third run (commit `be63278`, chunked erase, io / draw counters):
+
+| Phase | Reading |
+|---|---|
+| init | `game.init` 16.5 s with 85 reads / 3.1 MB / 111 ms of SD: CPU-bound (XML parsing, blueprints) |
+| menu | 60 fps, 9 draws/frame |
+| hangar load | one frame of 3.7 s, 77 reads / 1.7 MB / 74 ms: CPU-bound (PNG decoding in transpiled Java) |
+| hangar | 25 fps, 288 draws, 243 KB uploads per frame |
+| in flight, quiet | 23 to 25 fps, 42 ms, ~500 draws and 115 KB per frame, SD idle |
+| in flight, text-heavy | 13.5 fps, 74 ms, 454 draws and 412 KB per frame |
+| after each GC (123 ms), for ~90 s | 1 frame/s, `gc 0 runs`, objects fell at once (1.25 M → 305 k) but the heap only ~7 MB per 5 s: the collector's per-object `delete` on the game thread's core (fixed by pinning it to core 2) |
+
+SD reads are never the stall (at most 160 ms per 5 s). What the next log's fields must settle:
+the split `update` / `render` / `swap` and `gl ... in N ms` tell whether the steady 42 ms is game
+logic, the ~500 `glBufferData` + draw calls, or the display; the post-GC minute must be gone.
 
 ## Manual checks still open
 

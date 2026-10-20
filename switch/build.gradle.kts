@@ -138,6 +138,17 @@ fun patchClearwingRuntime(srcDir: File) {
             "        wormholeGcCount++;\n" +
             "    }\n" +
             "    running = false;",
+        "static void collectionThreadFunc(jcontext ctx) {\n    static std::vector<jobject> collected;\n\n    attachThread(ctx);\n" to
+            "#ifdef __SWITCH__\n" +
+            "extern \"C\" uint32_t svcSetThreadCoreMask(uint32_t handle, int32_t preferredCore, uint32_t affinityMask);\n" +
+            "#endif\n" +
+            "static void collectionThreadFunc(jcontext ctx) {\n    static std::vector<jobject> collected;\n\n    attachThread(ctx);\n" +
+            "#ifdef __SWITCH__\n" +
+            "    // Wormhole NX: libnx starts threads on their creator's core, so freeing a collection's million\n" +
+            "    // objects ran time-sliced against the game thread on core 0 and fought it for the allocator\n" +
+            "    // lock: a second per frame for minutes after every collection. Core 2 is free for applications.\n" +
+            "    svcSetThreadCoreMask(0xFFFF8000u /* CUR_THREAD_HANDLE */, 2, 1u << 2);\n" +
+            "#endif\n",
         "                for (jobject obj : collected) {\n" +
         "                    objectsLock.lock();\n" +
         "                    objects->erase(obj);\n" +

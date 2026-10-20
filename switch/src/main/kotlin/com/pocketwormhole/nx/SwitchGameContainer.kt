@@ -61,11 +61,13 @@ class SwitchGameContainer(
                 Log.error("Exception during input dispatch", ex)
             }
 
+            val updateStart = System.nanoTime()
             try {
                 game.update(this, deltaSec)
             } catch (ex: Exception) {
                 Log.error("Exception during game update", ex)
             }
+            val renderStart = System.nanoTime()
 
             GL11.glViewport(0, 0, GAME_W, GAME_H)
             GL11.glClearColor(0f, 0f, 0f, 1f)
@@ -80,6 +82,7 @@ class SwitchGameContainer(
 
             drawPadCursor()
             input.markRendered()
+            SwitchNative.perfFrameParts(renderStart - updateStart, System.nanoTime() - renderStart)
 
             if (!SwitchNative.update()) {
                 Log.info("Exit requested by the system")

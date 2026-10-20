@@ -17,6 +17,9 @@ public final class SwitchNative {
     /** Polls input, swaps buffers and returns false when the OS or the user asked to exit. */
     public static native boolean update();
 
+    /** Time spent in game.update and game.render this frame, for the `perf:` log line. */
+    public static native void perfFrameParts(long updateNanos, long renderNanos);
+
     public static native void shutdown();
 
     public static native String glVersion();

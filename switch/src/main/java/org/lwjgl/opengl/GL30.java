@@ -8,11 +8,13 @@ import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 
 /*JNI
+#include <chrono>
 #include <cstdint>
 #include <glad/glad.h>
 
 extern int64_t wormholeDrawCalls;
 extern int64_t wormholeGlBufferBytes;
+extern int64_t wormholeGlNanos;
 */
 
 public class GL30 extends GL20 {
@@ -54,7 +56,9 @@ public class GL30 extends GL20 {
 
     private static native void glBufferData0(int target, long size, long data, int usage); /*
         wormholeGlBufferBytes += size;
+        auto start = std::chrono::steady_clock::now();
         glBufferData(target, (GLsizeiptr) size, (const void *) (intptr_t) data, usage);
+        wormholeGlNanos += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();
     */
 
     public static native void glEnableVertexAttribArray(int index); /*
@@ -101,6 +105,8 @@ public class GL30 extends GL20 {
 
     private static native void glDrawElements0(int mode, int count, int type, long offset); /*
         wormholeDrawCalls++;
+        auto start = std::chrono::steady_clock::now();
         glDrawElements(mode, count, type, (const void *) (intptr_t) offset);
+        wormholeGlNanos += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();
     */
 }
