@@ -67,6 +67,11 @@ Lancez le NRO en **mode application** (title override : maintenir R au lancement
 mode applet (album) ne laisse pas assez de mémoire au moteur. Copiez `ftl.dat` dans
 `sdmc:/switch/wormhole/ftl.dat`. Sauvegardes, mods et journaux vivent sous `sdmc:/switch/wormhole/`.
 
+Ryujinx : sa carte SD virtuelle est `%AppData%\Ryujinx\sdcard`, même disposition donc dans
+`sdcard\switch\wormhole\ftl.dat` ; ouvrez le NRO par Fichier → Charger une application, ou
+placez-le à côté de `ftl.dat` et lancez-le depuis le Homebrew Menu. Renseignez `ryujinxPath` dans
+`local.properties` pour `./gradlew :switch:ryujinx`.
+
 ## Licence
 
 GNU General Public License v2.0 ou (à votre choix) toute version ultérieure, comme Project Wormhole
