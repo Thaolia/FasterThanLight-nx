@@ -49,18 +49,101 @@ class Graphics {
     // When non-zero, the renderers shouldn't be flushed if possible
     private var flushSuppression: Int = 0
 
+    // drawCustomQuads' vertices when they ride the image batch (see fillRect).
+    private val solidQuads = SolidQuadSink()
+
     /**
      * Makes [image]'s texture (with the current filtering) the pending
      * image batch, flushing the previous batch if it differs.
      */
     private fun beginImageBatch(image: Image) {
-        val filtering = currentImageFiltering()
-        val texture = image.texture
+        beginImageBatch(image.texture, currentImageFiltering())
+    }
+
+    private fun beginImageBatch(texture: Texture, filtering: Int) {
         if (batchTexture !== texture || batchFiltering != filtering) {
             flushImages()
             batchTexture = texture
             batchFiltering = filtering
             imageRenderer.imageFiltering = filtering
+        }
+    }
+
+    /**
+     * The renderer to push quads of [image]'s texture into, with UVs in
+     * texture pixels (text, window tiles): starts or continues the image
+     * batch, so they land in draw order with everything else and share its
+     * draw call.
+     */
+    fun imageBatch(image: Image): BulkImageRenderer {
+        beginImageBatch(image)
+        return imageRenderer
+    }
+
+    /**
+     * A texture with an opaque white texel for colour fills: the pending
+     * batch's when it has one, else the atlases' (see [TextureAtlas]), else
+     * null and the fills go through the colour renderers.
+     */
+    private fun solidTexture(): Texture? {
+        val current = batchTexture
+        if (current != null && current.solidU >= 0f) return current
+        val fallback = TextureAtlas.solidTexture
+        return if (fallback != null && !fallback.freed) fallback else null
+    }
+
+    private fun beginSolidBatch(texture: Texture) {
+        // Point-sampled white looks the same under any filtering: keep the
+        // batch's own setting rather than flushing for a different one.
+        if (batchTexture !== texture)
+            beginImageBatch(texture, currentImageFiltering())
+    }
+
+    /**
+     * Four vertices per quad, clockwise like [BulkColourRenderer] with
+     * GL_QUADS, emitted as two triangles of the white texel so they share
+     * the image batch.
+     */
+    private inner class SolidQuadSink : QuadVertexSink {
+        private val xs = FloatArray(4)
+        private val ys = FloatArray(4)
+        private val rs = FloatArray(4)
+        private val gs = FloatArray(4)
+        private val bs = FloatArray(4)
+        private val alphas = FloatArray(4)
+        private var count = 0
+        private var u = 0f
+        private var v = 0f
+
+        fun begin(solidU: Float, solidV: Float) {
+            u = solidU
+            v = solidV
+            count = 0
+        }
+
+        override fun pushVert(x: Float, y: Float, colour: Colour) {
+            val i = count
+            xs[i] = x
+            ys[i] = y
+            rs[i] = colour.r
+            gs[i] = colour.g
+            bs[i] = colour.b
+            alphas[i] = colour.a
+            count = i + 1
+            if (count == 4) {
+                count = 0
+                // Same two triangles as BulkRenderer.buildQuadIndices.
+                emit(0)
+                emit(2)
+                emit(1)
+                emit(2)
+                emit(0)
+                emit(3)
+            }
+        }
+
+        private fun emit(i: Int) {
+            imageRenderer.pushVert(xs[i], ys[i], u, v, rs[i], gs[i], bs[i], alphas[i])
         }
     }
 
@@ -80,6 +163,20 @@ class Graphics {
     }
 
     fun fillRect(x: Float, y: Float, width: Float, height: Float) {
+        // Colour fills ride the image batch as quads of a white texel
+        // (Switch port): FTL interleaves them with images and text, and each
+        // one was a draw call of its own that also broke the image batch.
+        val solid = solidTexture()
+        if (solid != null) {
+            beginSolidBatch(solid)
+            imageRenderer.pushImage(
+                x, y, x + width, y + height,
+                solid.solidU, solid.solidV, solid.solidU, solid.solidV,
+                colour.r, colour.g, colour.b, colour.a
+            )
+            return
+        }
+
         quadRenderer.pushVert(x, y, colour)
         quadRenderer.pushVert(x + width, y, colour)
         quadRenderer.pushVert(x + width, y + height, colour)
@@ -207,7 +304,15 @@ class Graphics {
         drawTriangle(360, 270, 360)
     }
 
-    fun drawCustomQuads(fn: (BulkColourRenderer) -> Unit) {
+    fun drawCustomQuads(fn: (QuadVertexSink) -> Unit) {
+        val solid = solidTexture()
+        if (solid != null) {
+            beginSolidBatch(solid)
+            solidQuads.begin(solid.solidU, solid.solidV)
+            fn(solidQuads)
+            return
+        }
+
         fn(quadRenderer)
         if (flushSuppression == 0) {
             flushImages()
@@ -259,7 +364,11 @@ class Graphics {
     fun nestedDisableBatching() {
         flushSuppression--
 
-        if (flushSuppression == 0) {
+        // Fills ride the image batch, so these are usually empty; flushing the
+        // images for nothing would break that batch at every drawRect.
+        if (flushSuppression == 0 &&
+            (quadRenderer.hasPending || triangleRenderer.hasPending || lineRenderer.hasPending)
+        ) {
             flushImages()
             quadRenderer.flush()
             triangleRenderer.flush()
@@ -466,6 +575,11 @@ class Graphics {
 
         fun getTextureTransformMatrix(): Matrix3f {
             return CURRENT!!.transform
+        }
+
+        /** The instance the frame is drawn with (see [markCurrentImageTransformSource]). */
+        fun current(): Graphics {
+            return CURRENT!!
         }
 
         /** Draws the current Graphics' pending image batch (see [flushImages]). */

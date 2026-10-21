@@ -77,6 +77,23 @@ class TextureAtlas(context: ResourceContext, val size: Int) {
 
         texture = Texture(size, size, size, size, glName)
         context.register(texture)
+
+        // A 2x2 opaque white image (4x4 with its gutter) for the colour fills
+        // of Graphics; sampled at its centre, so any filtering reads white.
+        val cell = packer.allocate(4, 4)
+        val x = cell and 0xFFFF
+        val y = cell ushr 16
+        val white = ByteBuffer.allocateDirect(4 * 4 * 4)
+        for (i in 0 until 4 * 4 * 4)
+            white.put(-1)
+        white.position(0)
+        GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, x, y, 4, 4, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, white)
+        texture.solidU = x + 2f
+        texture.solidV = y + 2f
+
+        val fallback = solidTexture
+        if (fallback == null || fallback.freed)
+            solidTexture = texture
     }
 
     /**
@@ -96,6 +113,16 @@ class TextureAtlas(context: ResourceContext, val size: Int) {
         )
 
         return Image(x + 1, y + 1, width, height, texture, 0, 0)
+    }
+
+    companion object {
+        /**
+         * An atlas for the colour fills of [Graphics] when its pending batch
+         * has no white texel (a standalone texture, or nothing yet); the
+         * first live one created. Null until an image has been loaded.
+         */
+        var solidTexture: Texture? = null
+            private set
     }
 }
 

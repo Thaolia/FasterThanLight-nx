@@ -175,10 +175,17 @@ frames. On the desktop Release combat replay it only took the in-flight draw cou
 ~445, `render` unchanged (6.4 to 6.8 ms, llvmpipe-bound): the remaining draws are not texture
 switches but the interleaving in `Graphics` — every `fillRect` / `drawLine` outside
 `drawBatched` is its own draw and flushes the pending image batch first, and every `drawString`
-is a draw on the font's texture. The next lever is therefore drawing colour quads and text
-through the image stream (a white texel and the glyph sheets in the atlases), which would make a
-frame a handful of draws. Left besides that: music decoding with stb_vorbis natively or on
-another thread; fewer allocations in flight (200 k per 5 s).
+is a draw on the font's texture. So colour fills, text and window tiles now ride the image
+batch (`docs/PORTING_NOTES.md`, `Graphics.fillRect` / `drawCustomQuads` / `imageBatch`): fills
+are quads of a white texel every atlas reserves, the Latin glyph sheets are atlas cells. Desktop
+Release combat replay: **23 to 33 draws per frame** (from ~445), `render` 4.1 to 4.5 ms (from
+6.4 to 6.8), time inside GL calls 0.8 to 1.1 ms (from 2.1 to 2.4). Main menu, menu-after-save
+and cursor-hidden frames identical to the atlas build's; the hangar frame matches reference B
+except two pixels off by one in one channel at (1262, 606) and (1264, 606) — rasteriser
+rounding of a fill now drawn as the image stream's triangles — and the combat frames (crew,
+"MISS" paired text, shields, target panel) checked by eye. Left: music decoding with
+stb_vorbis natively or on another thread; fewer allocations in flight (200 k per 5 s); the
+render time that remains is the transpiled game code, not GL.
 
 Replays are sensitive to machine load: with another process pinning a core, the Debug build ran
 the hangar at 12 fps, loaded it after the scripted START click, and the Save + Quit scenario

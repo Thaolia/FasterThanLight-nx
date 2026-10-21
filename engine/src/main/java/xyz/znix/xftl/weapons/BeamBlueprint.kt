@@ -7,7 +7,7 @@ import xyz.znix.xftl.drones.CombatDrone
 import xyz.znix.xftl.game.InGameState
 import xyz.znix.xftl.layout.Room
 import xyz.znix.xftl.math.*
-import xyz.znix.xftl.rendering.BulkColourRenderer
+import xyz.znix.xftl.rendering.QuadVertexSink
 import xyz.znix.xftl.rendering.Colour
 import xyz.znix.xftl.rendering.Graphics
 import xyz.znix.xftl.savegame.ObjectRefs
@@ -659,7 +659,7 @@ class BeamBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
      * Draw a quad that's opaque along a centre line, and fades to the edge.
      */
     private fun drawGradient(
-        quads: BulkColourRenderer,
+        quads: QuadVertexSink,
         srcA: FPoint, srcB: FPoint,
         dstA: FPoint, dstB: FPoint,
         colour: Colour

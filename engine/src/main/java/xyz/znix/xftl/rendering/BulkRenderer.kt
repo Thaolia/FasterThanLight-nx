@@ -38,6 +38,9 @@ abstract class BulkRenderer : AutoCloseable {
         }
     }
 
+    /** Whether a flush would draw anything. */
+    val hasPending: Boolean get() = numVerts > 0
+
     /** Drops any pushed vertices without drawing them. */
     fun discard() {
         data.clear()

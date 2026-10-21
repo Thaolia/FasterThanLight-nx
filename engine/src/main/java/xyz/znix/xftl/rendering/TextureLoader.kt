@@ -159,6 +159,12 @@ object TextureLoader {
     }
 
     fun loadImage(context: ResourceContext, imageData: ImageData): Image {
+        // Small images share atlas textures so their draws batch together (Switch port).
+        if (imageData is AtlasableImageData && imageData.isAtlasable) {
+            return TextureAtlasSet.forContext(context)
+                .add(imageData.width, imageData.height, imageData.gutteredImageData)
+        }
+
         val texture = loadTexture(context, imageData)
         return Image(
             0, 0,
@@ -172,12 +178,6 @@ object TextureLoader {
 
         // Discard the result, we'll get the same thing by calling imageBufferData later
         imageData.loadImage(BufferedInputStream(stream), false, null)
-
-        // Small images share atlas textures so their draws batch together (Switch port).
-        if (imageData is AtlasableImageData && imageData.isAtlasable) {
-            return TextureAtlasSet.forContext(context)
-                .add(imageData.width, imageData.height, imageData.gutteredImageData)
-        }
 
         return loadImage(context, imageData)
     }

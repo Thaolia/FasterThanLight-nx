@@ -22,6 +22,14 @@ class Texture(
 ) : INativeResource {
     private var currentFiltering = -1
 
+    /**
+     * Texture pixel coordinates of an opaque white texel, or -1 when the
+     * texture has none. Atlases reserve one (see [TextureAtlas]) so colour
+     * fills can be quads of the image batch instead of draw calls of their own.
+     */
+    var solidU = -1f
+    var solidV = -1f
+
     override var freed: Boolean = false
         private set
 

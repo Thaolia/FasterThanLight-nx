@@ -133,7 +133,12 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   `glTexSubImage2D`; one `TextureAtlasSet` per `ResourceContext`, freed with it), so draws of
   different sprites batch into one call; larger images (backgrounds, big hulls) keep their own
   texture. `Image.sheetX/sheetY` keep the position inside the loaded PNG for the crew code that
-  reads a frame out of another sheet.
+  reads a frame out of another sheet. Colour fills (`Graphics.fillRect`, `drawRect`, axis-aligned
+  `drawLine`, `drawCustomQuads`: beams, the flagship's jump arc), text (`SILFontLoader`; the
+  Latin glyph sheets are atlas cells too) and window tiles ride that same image batch — fills as
+  quads of a 2×2 white texel every atlas reserves (`Texture.solidU/V`) — so a frame is a few
+  draw calls instead of hundreds; ovals, arcs and diagonal lines keep the colour renderers and
+  flush the batch first.
 - `org.lwjgl.*` stand-ins: `GL11/GL12/GL20/GL30`, `AL10/AL11/ALC10`, `BufferUtils`, `MemoryUtil`,
   `GLFW` constants, `Platform` — inline Clearwing natives over glad / openal-soft;
   `NativeBuffers.address()` gives LWJGL's "address + position" pointer and keeps null buffers safe.

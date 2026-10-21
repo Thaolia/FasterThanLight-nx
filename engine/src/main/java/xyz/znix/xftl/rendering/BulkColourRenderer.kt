@@ -2,7 +2,7 @@ package xyz.znix.xftl.rendering
 
 import org.lwjgl.opengl.GL30.*
 
-class BulkColourRenderer(val drawType: Int) : BulkRenderer() {
+class BulkColourRenderer(val drawType: Int) : BulkRenderer(), QuadVertexSink {
     init {
         getShader() // Make sure attribute locations are set up
 
@@ -44,7 +44,7 @@ class BulkColourRenderer(val drawType: Int) : BulkRenderer() {
         numVerts++
     }
 
-    fun pushVert(x: Float, y: Float, colour: Colour) {
+    override fun pushVert(x: Float, y: Float, colour: Colour) {
         pushVert(
             x, y,
             colour.r, colour.g, colour.b, colour.a

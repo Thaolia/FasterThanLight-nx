@@ -15,8 +15,6 @@ class WindowRenderer(
     private val outlineImage: Image,
     private val maskImage: Image
 ) {
-    private val baseImage = BulkImageRenderer()
-
     fun render(x: Int, y: Int, width: Int, height: Int) {
         // Tile in the background area. We have to mask it, since the tiles
         // will clip the corners of the image.
@@ -96,7 +94,9 @@ class WindowRenderer(
         val wrappedOffsetX = bgOffsetX.mod(TILE_X) - TILE_X
         val wrappedOffsetY = bgOffsetY.mod(TILE_Y) - TILE_Y
 
-        // UVs are absolute texture pixels (see BulkImageRenderer.flush).
+        // Tiles ride the current Graphics' image batch (Switch port), with
+        // UVs in texture pixels: the sheet may sit in an atlas.
+        val renderer = Graphics.current().imageBatch(backgroundImage)
         val uvOffsetX = backgroundImage.textureOffsetX.f
         val uvOffsetY = backgroundImage.textureOffsetY.f
 
@@ -104,7 +104,7 @@ class WindowRenderer(
         while (tileX <= width) {
             var tileY = wrappedOffsetY
             while (tileY <= height) {
-                baseImage.pushImage(
+                renderer.pushImage(
                     x.f + tileX,
                     y.f + tileY,
 
@@ -121,9 +121,6 @@ class WindowRenderer(
             }
             tileX += TILE_X
         }
-        baseImage.imageFiltering = Graphics.currentImageFiltering()
-        Graphics.flushPendingImages() // keep the draw order with Graphics' batched images
-        baseImage.flush(backgroundImage.texture)
     }
 
     // Note the coordinates for this include the glow!

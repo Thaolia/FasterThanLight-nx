@@ -1,8 +1,7 @@
 package xyz.znix.xftl
 
-import org.lwjgl.opengl.GL11
+import org.newdawn.slick.opengl.AtlasableImageData
 import org.newdawn.slick.opengl.ImageData
-import xyz.znix.xftl.rendering.BulkImageRenderer
 import xyz.znix.xftl.rendering.Colour
 import xyz.znix.xftl.rendering.Graphics
 import xyz.znix.xftl.rendering.Image
@@ -19,7 +18,6 @@ class SILFontLoader {
     private val chars: Map<Char, Charinfo>
     private val unknownChar: Charinfo
     private val picture: Image
-    private val renderer: BulkImageRenderer
 
     /**
      * The vertical spacing between any two lines of text.
@@ -136,10 +134,6 @@ class SILFontLoader {
         val img = MonochromeImage(texWidth, texHeight, data)
 
         picture = TextureLoader.loadImage(context, img)
-        renderer = BulkImageRenderer()
-
-        // Enlarged fonts are supposed to be pixelated.
-        renderer.imageFiltering = GL11.GL_NEAREST
 
         // Replace unknown characters with question marks
         unknownChar = chars.getValue('?')
@@ -157,7 +151,6 @@ class SILFontLoader {
         lineSpacing = other.lineSpacing
         baselineToTop = other.baselineToTop
         trueBaselineOffset = other.trueBaselineOffset
-        renderer = other.renderer
     }
 
     fun drawString(x: Float, y: Float, text: String, col: Colour) {
@@ -165,6 +158,12 @@ class SILFontLoader {
     }
 
     fun drawStringTruncated(x: Float, y: Float, width: Float, text: String, col: Colour) {
+        // Glyphs ride the current Graphics' image batch (Switch port), with
+        // UVs in texture pixels: the sheet may sit in an atlas.
+        val renderer = Graphics.current().imageBatch(picture)
+        val u0 = picture.textureOffsetX.f
+        val v0 = picture.textureOffsetY.f
+
         var next = x
         for (ch in text) {
             val info = chars[ch] ?: unknownChar
@@ -179,18 +178,14 @@ class SILFontLoader {
             renderer.pushImage(
                 cx.f, cy,
                 cx.f + charWidth * scale, cy + info.h * scale,
-                info.x.f, info.y.f,
-                info.x + charWidth, (info.y + info.h).f, col
+                info.x + u0, info.y + v0,
+                info.x + charWidth + u0, info.y + info.h + v0, col
             )
             next += ((info.w + info.postkern) * scale).roundToInt()
 
             if (next - x > width)
                 return
         }
-
-        renderer.imageFiltering = Graphics.currentImageFiltering()
-        Graphics.flushPendingImages() // images drawn before this text must stay under it
-        renderer.flush(picture.texture)
     }
 
     /**
@@ -206,6 +201,24 @@ class SILFontLoader {
         // the foreground.
         val roundedY = y.roundToInt()
 
+        // All the background glyphs, then all the foreground ones: the order
+        // the two fonts' renderers used to be flushed in.
+        pushPairedGlyphs(bgFont, x, roundedY, text, bg, background = true)
+        pushPairedGlyphs(bgFont, x, roundedY, text, fg, background = false)
+    }
+
+    /**
+     * One layer of [drawStringPaired]: the glyphs of [bgFont] (shifted a
+     * pixel) or of this font, laid out with this font's metrics.
+     */
+    private fun pushPairedGlyphs(
+        bgFont: SILFontLoader, x: Float, roundedY: Int, text: String, colour: Colour, background: Boolean
+    ) {
+        val sheet = if (background) bgFont.picture else picture
+        val renderer = Graphics.current().imageBatch(sheet)
+        val u0 = sheet.textureOffsetX.f
+        val v0 = sheet.textureOffsetY.f
+
         var next = x
         for (ch in text) {
             val info = chars[ch] ?: unknownChar
@@ -214,34 +227,27 @@ class SILFontLoader {
             next += (info.prekern * scale).roundToInt()
             val cx = next.roundToInt()
 
-            // Push the image for the main font
-            renderer.pushImage(
-                cx.f, cy.f,
-                cx.f + info.w * scale, cy + info.h * scale,
-                info.x.f, info.y.f,
-                info.x.f + info.w, (info.y + info.h).f, fg
-            )
-
-            // Push the image for the background font
-            val bgInfo = bgFont.chars[ch] ?: bgFont.unknownChar
-            val bgCX = cx + 1 * scale // Shift 1px for hl1/hl2 alignment
-            val bgCY = cy + 1 * scale
-            bgFont.renderer.pushImage(
-                bgCX, bgCY,
-                bgCX + bgInfo.w * scale, bgCY + bgInfo.h * scale,
-                bgInfo.x.f, bgInfo.y.f,
-                bgInfo.x.f + bgInfo.w, (bgInfo.y + bgInfo.h).f, bg
-            )
+            if (background) {
+                val bgInfo = bgFont.chars[ch] ?: bgFont.unknownChar
+                val bgCX = cx + 1 * scale // Shift 1px for hl1/hl2 alignment
+                val bgCY = cy + 1 * scale
+                renderer.pushImage(
+                    bgCX, bgCY,
+                    bgCX + bgInfo.w * scale, bgCY + bgInfo.h * scale,
+                    bgInfo.x + u0, bgInfo.y + v0,
+                    bgInfo.x + bgInfo.w + u0, bgInfo.y + bgInfo.h + v0, colour
+                )
+            } else {
+                renderer.pushImage(
+                    cx.f, cy.f,
+                    cx.f + info.w * scale, cy + info.h * scale,
+                    info.x + u0, info.y + v0,
+                    info.x + info.w + u0, info.y + info.h + v0, colour
+                )
+            }
 
             next += ((info.w + info.postkern) * scale).roundToInt()
         }
-
-        bgFont.renderer.imageFiltering = Graphics.currentImageFiltering()
-        Graphics.flushPendingImages()
-        bgFont.renderer.flush(bgFont.picture.texture)
-        renderer.imageFiltering = Graphics.currentImageFiltering()
-        Graphics.flushPendingImages() // images drawn before this text must stay under it
-        renderer.flush(picture.texture)
     }
 
     fun drawStringCentred(x: Float, y: Float, width: Float, text: String, col: Colour) {
@@ -370,35 +376,85 @@ class SILFontLoader {
             }
     }
 
-    private class MonochromeImage(val w: Int, val h: Int, load: ByteArray) : ImageData {
-        val data: ByteBuffer = ByteBuffer.allocateDirect(load.size * 4)
+}
 
-        init {
-            // Image is stored as RGBA, and our font should be 0xfff with the alpha loaded
-            // from the file. This way we can easily control the colour of the rendered
-            // text by applying a filter.
-            for (element in load) {
-                // Java uses two's complement, so -1 is 0xff
-                for (j in 1..3)
-                    data.put(-1)
+/**
+ * A font's glyph sheet as RGBA: white with the sheet's alpha, so a filter
+ * colour tints the text. Sheets small enough for a texture atlas (the Latin
+ * fonts; the Japanese ones go up to 4096x4096) are built premultiplied with
+ * a replicated-edge gutter instead, see [AtlasableImageData] (Switch port).
+ */
+internal class MonochromeImage(val w: Int, val h: Int, load: ByteArray) : ImageData, AtlasableImageData {
+    private val atlasable = w + 2 <= AtlasableImageData.ATLAS_SIZE && h + 2 <= AtlasableImageData.ATLAS_SIZE &&
+            w * h <= AtlasableImageData.MAX_ATLAS_AREA
 
-                // Copy over the alpha
-                data.put(element)
-            }
+    val data: ByteBuffer = if (atlasable) gutteredPremultiplied(load) else straightAlpha(load)
 
-            data.position(0)
+    private fun straightAlpha(load: ByteArray): ByteBuffer {
+        val data = ByteBuffer.allocateDirect(load.size * 4)
+
+        // Image is stored as RGBA, and our font should be 0xfff with the alpha loaded
+        // from the file. This way we can easily control the colour of the rendered
+        // text by applying a filter.
+        for (element in load) {
+            // Java uses two's complement, so -1 is 0xff
+            for (j in 1..3)
+                data.put(-1)
+
+            // Copy over the alpha
+            data.put(element)
         }
 
-        override fun getHeight(): Int = h
+        data.position(0)
+        return data
+    }
 
-        override fun getTexWidth(): Int = w
+    private fun gutteredPremultiplied(load: ByteArray): ByteBuffer {
+        // White premultiplied by alpha a is (a, a, a, a). Built in a plain
+        // array: on the Switch port every ByteBuffer.put is a transpiled call.
+        val stride = (w + 2) * 4
+        val bytes = ByteArray(stride * (h + 2))
+        for (y in 0 until h) {
+            val row = (y + 1) * stride
+            for (x in 0 until w) {
+                val a = load[y * w + x]
+                val o = row + (x + 1) * 4
+                bytes[o] = a
+                bytes[o + 1] = a
+                bytes[o + 2] = a
+                bytes[o + 3] = a
+            }
+            System.arraycopy(bytes, row + 4, bytes, row, 4)
+            System.arraycopy(bytes, row + w * 4, bytes, row + (w + 1) * 4, 4)
+        }
+        System.arraycopy(bytes, stride, bytes, 0, stride)
+        System.arraycopy(bytes, h * stride, bytes, (h + 1) * stride, stride)
 
-        override fun getDepth(): Int = 8 * 4
+        val data = ByteBuffer.allocateDirect(bytes.size)
+        data.put(bytes)
+        data.position(0)
+        return data
+    }
 
-        override fun getImageBufferData(): ByteBuffer = data
+    override fun getHeight(): Int = h
 
-        override fun getWidth(): Int = w
+    override fun getTexWidth(): Int = w
 
-        override fun getTexHeight(): Int = h
+    override fun getDepth(): Int = 8 * 4
+
+    override fun getImageBufferData(): ByteBuffer {
+        check(!atlasable) { "Atlas image data: use gutteredImageData" }
+        return data
+    }
+
+    override fun getWidth(): Int = w
+
+    override fun getTexHeight(): Int = h
+
+    override fun isAtlasable(): Boolean = atlasable
+
+    override fun getGutteredImageData(): ByteBuffer {
+        check(atlasable) { "Not atlas image data: use imageBufferData" }
+        return data
     }
 }
