@@ -88,8 +88,9 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   them into one `perf:` line every 5 s in `log.txt` on both targets: `t=` seconds since the
   first frame, frames and fps, average and
   worst frame time, the average split `update` (game logic) / `render` / `swap` (vsync wait +
-  `appletMainLoop`) / `sweep` per frame (`SwitchNative.perfFrameParts` from the game loop), GC
-  runs / total / worst time and objects `pending` deletion, heap MiB, live objects, allocations,
+  `appletMainLoop`) / `sweep` per frame (`SwitchNative.perfFrameParts` from the game loop) with
+  the objects swept and the erase / free cost per object, GC runs / total / worst time and
+  objects `pending` deletion, heap MiB, live objects, allocations,
   then draw calls, GL buffer uploads and
   the time spent inside `glBufferData`/`glDraw*` per frame (counted in the `GL11`/`GL30` shims)
   and `RandomAccessFile` reads / KB / ms (jdk-extras, i.e. `ftl.dat` reads). A `perf: startup io`

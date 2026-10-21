@@ -122,7 +122,28 @@ below 8 fps outside loads. What remains, in order of impact:
 | loads | hangar 4.4 s, START 4.3 s, beacon jump 1.9 s, each with under 150 ms of SD reads: CPU (PNG decoding, XML) |
 | init | 9.1 s |
 
-Next: profile the desktop Release build (`perf record` on the combat replay) for the render path.
+## Desktop Release profile (perf, 2026-10-21)
+
+`perf record -F 999` on the combat replay, `build-desktop-release` (x86). Two caveats: under
+WSLg, OpenGL is Mesa's llvmpipe, so 57 % of the samples are LLVM-JIT'd software rasterization
+and 21 % `libgallium`; only 13.5 % are in `WormholeNX` itself, and that slice is the one that
+transfers to the Switch. And this `perf` build lacks libelf, so `--sort symbol` prints raw
+addresses: symbolize with `perf script -F ip,dso`, the `MMAP2` event of the binary, `readelf
+-lW` and `nm -n` (script kept in the session scratchpad, easy to redo). Inside the binary:
+
+| share | what |
+|---|---|
+| 10.8 % | `ankerl::unordered_dense` insert: `objects->emplace` on every allocation (the set holds 1 to 1.7 M entries with the pending objects) |
+| 7.9 % | `createStringLiteral`: a mutex and a `tryFinally` (setjmp) per string literal use; Kotlin's `checkNotNullParameter` calls it on nearly every public call |
+| ~13 % | GC: `wormholeSweepPending`, the collection thread's finalizer loop, `runGC`, `gcAllocObject` |
+| ~14 % | the image vertex path: `ByteBuffer.putFloat` (two overloads), `BulkRenderer.getData`, `pushVert`, `ByteBuffer.ix`, `nextPutIndex`, `checkSize`, matrix getters: 48 `putFloat` calls per image through the transpiled `ByteBuffer` |
+| ~5.5 % | jorbis Vorbis decoding of the music, on the game thread (`OpenALStreamPlayer.update`) |
+| 3.6 % | `isInstance` (casts, `instanceof`, catch matching) |
+
+Candidate fixes, in order: a lock-free per-thread cache in front of the literal pool; one native
+`memcpy` of a prepared `float[48]` per image instead of 48 `putFloat` calls (engine hook
+`BulkRenderer.floatWriter`, Switch implementation in `NativeBuffers`); music decoding with
+stb_vorbis natively or on another thread; fewer allocations in flight (200 k per 5 s).
 
 ## Desktop Release A/B: Clearwing value checks on vs off (2026-10-21)
 
@@ -137,11 +158,12 @@ Same combat replay, fresh state, two runs each, x86 host, `-DCMAKE_BUILD_TYPE=Re
 | binary | 29.4 MB | 27.4 MB |
 
 No measurable gain on x86: the checks are well-predicted branches there. The scenario's random
-events make single runs differ by more than the option does (run 1 vs run 2 with checks on). The
-Switch's in-order cores may react differently, hence the two NROs (`WormholeNX.nro`,
-`WormholeNX-nochecks.nro`) handed to the user for the same comparison on hardware. Both builds
-include the native PNG decoder; the desktop Release hangar load is now within the first 5 s
-period's 0.5 to 0.8 s worst frame.
+events make single runs differ by more than the option does (run 1 vs run 2 with checks on).
+Same result on the Switch (sixth run, 2026-10-21, both NROs, same scenario): init 8.4 s vs
+8.2 s, hangar 3.5 s both, in flight `render` 37 to 48 ms vs 33 to 47 ms, 15 to 21 fps either
+way. The checks stay on. The native PNG decoder cut the START load from 4.3 s to 2.0 s and the
+hangar from 4.4 s to 3.5 s on the Switch (the desktop Release hangar load is 0.5 to 0.8 s), so
+the remaining load time is not image decoding.
 
 ## Manual checks still open
 

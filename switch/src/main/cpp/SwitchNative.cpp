@@ -542,6 +542,7 @@ extern int64_t wormholeDrawCalls, wormholeGlBufferBytes, wormholeGlNanos;
 // Collected objects awaiting deletion (runtime patch): swept by the game thread, a slice per frame.
 extern "C" int64_t wormholePendingCount();
 extern "C" void wormholeSweepPending(int64_t budgetNanos);
+extern std::atomic<int64_t> wormholeSweepEraseNanos, wormholeSweepFreeNanos, wormholeSweptObjects;
 static const int64_t SWEEP_BUDGET_NANOS = 3000000;
 // Per-frame split reported by the game loop (SwitchNative.perfFrameParts) and measured around the swap.
 static int64_t gUpdateNanos = 0, gRenderNanos = 0, gSwapNanos = 0, gSweepNanos = 0;
@@ -558,6 +559,7 @@ static void recordFrame() {
     static int64_t gcCount0 = 0, gcNanos0 = 0, allocs0 = 0;
     static int64_t ioReads0 = 0, ioBytes0 = 0, ioNanos0 = 0, draws0 = 0, glBytes0 = 0, glNanos0 = 0;
     static int64_t update0 = 0, render0 = 0, swap0 = 0, sweep0 = 0;
+    static int64_t sweepErase0 = 0, sweepFree0 = 0, swept0 = 0;
 
     auto now = clock::now();
     if (!started) {
@@ -577,6 +579,9 @@ static void recordFrame() {
         render0 = gRenderNanos;
         swap0 = gSwapNanos;
         sweep0 = gSweepNanos;
+        sweepErase0 = wormholeSweepEraseNanos;
+        sweepFree0 = wormholeSweepFreeNanos;
+        swept0 = wormholeSweptObjects;
         logf("perf: startup io %lld reads %lld KB %lld ms", (long long) ioReads0, (long long) (ioBytes0 / 1024), (long long) (ioNanos0 / 1000000));
         return;
     }
@@ -598,9 +603,11 @@ static void recordFrame() {
     int64_t ioReads = wormholeIoReads, ioBytes = wormholeIoBytes, ioNanos = wormholeIoNanos;
     int64_t draws = wormholeDrawCalls, glBytes = wormholeGlBufferBytes, glNanos = wormholeGlNanos;
     int64_t update = gUpdateNanos, render = gRenderNanos, swap = gSwapNanos, sweep = gSweepNanos;
-    logf("perf: t=%.0f s, %d frames in %.1f s (%.1f fps), frame avg %.1f ms max %.0f ms | update %.1f render %.1f swap %.1f sweep %.1f ms/frame | gc %lld runs %lld ms (max %lld ms), %lld pending | heap %lld MB, %lld objects, %lld allocs | %lld draws/frame, gl %lld KB/frame in %.1f ms | io %lld reads %lld KB %lld ms",
+    int64_t sweepErase = wormholeSweepEraseNanos, sweepFree = wormholeSweepFreeNanos, swept = wormholeSweptObjects;
+    logf("perf: t=%.0f s, %d frames in %.1f s (%.1f fps), frame avg %.1f ms max %.0f ms | update %.1f render %.1f swap %.1f sweep %.1f ms/frame (%lld swept: erase %.1f free %.1f us each) | gc %lld runs %lld ms (max %lld ms), %lld pending | heap %lld MB, %lld objects, %lld allocs | %lld draws/frame, gl %lld KB/frame in %.1f ms | io %lld reads %lld KB %lld ms",
          std::chrono::duration<double>(now - firstFrame).count(), frames, period, frames / period, sumMs / frames, maxMs,
          (update - update0) / 1e6 / frames, (render - render0) / 1e6 / frames, (swap - swap0) / 1e6 / frames, (sweep - sweep0) / 1e6 / frames,
+         (long long) (swept - swept0), swept > swept0 ? (sweepErase - sweepErase0) / 1e3 / (swept - swept0) : 0.0, swept > swept0 ? (sweepFree - sweepFree0) / 1e3 / (swept - swept0) : 0.0,
          (long long) (gcCount - gcCount0), (long long) ((gcNanos - gcNanos0) / 1000000), (long long) (gcMaxNanos / 1000000), (long long) wormholePendingCount(),
          (long long) (getHeapUsage() / (1024 * 1024)), (long long) wormholeObjectCount(), (long long) (allocs - allocs0),
          (long long) ((draws - draws0) / frames), (long long) ((glBytes - glBytes0) / 1024 / frames), (glNanos - glNanos0) / 1e6 / frames,
@@ -622,6 +629,9 @@ static void recordFrame() {
     render0 = render;
     swap0 = swap;
     sweep0 = sweep;
+    sweepErase0 = sweepErase;
+    sweepFree0 = sweepFree;
+    swept0 = swept;
 }
 
 extern "C" {

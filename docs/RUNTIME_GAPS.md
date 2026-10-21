@@ -102,7 +102,9 @@ sync with what it prints.
   the sweep keep their `FINALIZED` mark inside the object set, so the GC's stack scan is patched
   to ignore marks below `GC_MARK_START` (a stale stack slot must not resurrect them) and the
   sweep already skips them; a collection may run between slices. `GC_HEAP_THRESHOLD` was raised
-  to 768 MiB because the heap now stays above the live size until the pending list drains.
+  to 768 MiB because the heap now stays above the live size until the pending list drains. The
+  collection thread also no longer takes `objectsLock` every millisecond to poll for a batch:
+  `runGC` raises `wormholeCollectedReady` instead.
 
 ## Ryujinx (1.1.1375) and GCC 16's unwinder
 
@@ -147,8 +149,8 @@ sync with what it prints.
   dereference, bad cast or out-of-bounds index is undefined behaviour (a crash on the Switch,
   no exception, no stack trace) instead of an exception the game loop could survive; the engine
   catches none of those exceptions on purpose, so the only behavioural difference is in bugs.
-  Measured on the desktop Release build (2026-10-21, `docs/TESTPLAN.md`): no gain outside run
-  to run noise, binary 7 % smaller. The default stays ON unless the Switch A/B says otherwise.
+  Measured on the desktop Release build and on the Switch (2026-10-21, `docs/TESTPLAN.md`): no
+  gain outside run to run noise on either, binary 7 % smaller. The default stays ON.
 
 - The bytecode visitor is ASM7: JVM 17 class files with `PermittedSubclasses` (Kotlin `sealed` on
   `jvmTarget 17`) abort with "PermittedSubclasses requires ASM9". Kotlin in `engine` and `switch`

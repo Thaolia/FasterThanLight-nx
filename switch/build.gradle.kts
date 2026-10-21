@@ -136,8 +136,27 @@ fun patchClearwingRuntime(srcDir: File) {
             "        wormholeGcNanos += gcNanos;\n" +
             "        if (gcNanos > wormholeGcMaxNanos) wormholeGcMaxNanos = gcNanos;\n" +
             "        wormholeGcCount++;\n" +
+            "        wormholeCollectedReady = true;\n" +
             "    }\n" +
             "    running = false;",
+        "        while (true) { // Todo\n" +
+        "            objectsLock.lock();\n" +
+        "            if (!collectedObjects.empty()) {\n" +
+        "                collected = collectedObjects;\n" +
+        "                collectedObjects.clear();\n" +
+        "                assert(collected[0]->vtable > 10);\n" +
+        "            }\n" +
+        "            objectsLock.unlock();\n" to
+            "        while (true) { // Todo\n" +
+            "            if (wormholeCollectedReady.exchange(false)) { // Wormhole NX: no lock polling against the game thread\n" +
+            "            objectsLock.lock();\n" +
+            "            if (!collectedObjects.empty()) {\n" +
+            "                collected = collectedObjects;\n" +
+            "                collectedObjects.clear();\n" +
+            "                assert(collected[0]->vtable > 10);\n" +
+            "            }\n" +
+            "            objectsLock.unlock();\n" +
+            "            }\n",
         "static void collectionThreadFunc(jcontext ctx) {\n    static std::vector<jobject> collected;\n\n    attachThread(ctx);\n" to
             "// Wormhole NX: collected objects are erased and deleted by the game thread in budgeted slices\n" +
             "// (wormholeSweepPending, called every frame by SwitchNative.cpp) instead of by this thread.\n" +
@@ -146,6 +165,8 @@ fun patchClearwingRuntime(srcDir: File) {
             "// handoff, a second per frame for a minute after each collection, whatever core this thread used.\n" +
             "static std::vector<jobject> wormholePendingFree;\n" +
             "static std::mutex wormholePendingLock;\n" +
+            "static std::atomic<bool> wormholeCollectedReady{false};\n" +
+            "std::atomic<int64_t> wormholeSweepEraseNanos{0}, wormholeSweepFreeNanos{0}, wormholeSweptObjects{0};\n" +
             "extern \"C\" int64_t wormholePendingCount() {\n" +
             "    std::lock_guard lock(wormholePendingLock);\n" +
             "    return (int64_t) wormholePendingFree.size();\n" +
@@ -165,10 +186,13 @@ fun patchClearwingRuntime(srcDir: File) {
             "        }\n" +
             "        if (n == 0)\n" +
             "            return;\n" +
+            "        auto eraseStart = std::chrono::steady_clock::now();\n" +
             "        objectsLock.lock();\n" +
             "        for (int i = 0; i < n; i++)\n" +
             "            objects->erase(batch[i]);\n" +
             "        objectsLock.unlock();\n" +
+            "        auto freeStart = std::chrono::steady_clock::now();\n" +
+            "        wormholeSweepEraseNanos += std::chrono::duration_cast<std::chrono::nanoseconds>(freeStart - eraseStart).count();\n" +
             "        for (int i = 0; i < n; i++) {\n" +
             "            jobject obj = batch[i];\n" +
             "            heapUsage -= ((jclass) obj->clazz)->size + (int64_t) sizeof(ObjectMonitor);\n" +
@@ -180,7 +204,10 @@ fun patchClearwingRuntime(srcDir: File) {
             "            obj->monitor = 3;\n" +
             "            delete[] (char *) obj;\n" +
             "        }\n" +
-            "        if (std::chrono::steady_clock::now() - start > std::chrono::nanoseconds(budgetNanos))\n" +
+            "        auto freeEnd = std::chrono::steady_clock::now();\n" +
+            "        wormholeSweepFreeNanos += std::chrono::duration_cast<std::chrono::nanoseconds>(freeEnd - freeStart).count();\n" +
+            "        wormholeSweptObjects += n;\n" +
+            "        if (freeEnd - start > std::chrono::nanoseconds(budgetNanos))\n" +
             "            return;\n" +
             "    }\n" +
             "}\n" +
