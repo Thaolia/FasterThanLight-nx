@@ -156,8 +156,16 @@ from 37 to 48 ms down to 35 to 38 ms per frame, 18 to 20 fps. Then the GL call d
 matrix in one write, screen transform uploaded once per programme, vertex ring with
 `glBufferSubData`, binding caches in the shims): desktop Release in flight `render` 6.9 to
 8.4 ms against 10 to 14 ms before, every scenario unchanged, hangar frame in one of its two
-reference states. Left: music decoding with stb_vorbis natively or on another thread; fewer
-allocations in flight (200 k per 5 s); the Switch measurement of the GL diet.
+reference states. On the Switch (eighth run): hangar 38 to 44 fps (25 before), in flight `render`
+29 to 38 ms (35 to 48 before), 22 to 25 fps in quiet stretches; the time inside the draw calls
+themselves did not move (~10 ms for ~470 draws, ~21 µs per draw in the driver). Hence the next
+step, batching consecutive same-texture images into one draw (`docs/PORTING_NOTES.md`): pixel
+identical, but on the desktop combat replay it only took the in-flight draw count from ~562 to
+~496, because FTL keeps nearly every sprite in its own PNG, hence its own texture, and interleaves
+them. The remaining lever for the draw count is a texture atlas (packing the small images into
+shared textures at load time, with replicated-edge gutters), which would let the batching merge
+most UI and ship draws. Left besides that: music decoding with stb_vorbis natively or on
+another thread; fewer allocations in flight (200 k per 5 s).
 
 ## Desktop Release A/B: Clearwing value checks on vs off (2026-10-21)
 

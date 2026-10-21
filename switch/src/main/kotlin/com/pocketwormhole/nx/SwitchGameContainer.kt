@@ -81,6 +81,7 @@ class SwitchGameContainer(
             }
 
             drawPadCursor()
+            g.flushImages()
             input.markRendered()
             SwitchNative.perfFrameParts(renderStart - updateStart, System.nanoTime() - renderStart)
 

@@ -189,7 +189,8 @@ class SILFontLoader {
         }
 
         renderer.imageFiltering = Graphics.currentImageFiltering()
-        renderer.flush(picture)
+        Graphics.flushPendingImages() // images drawn before this text must stay under it
+        renderer.flush(picture.texture)
     }
 
     /**
@@ -236,9 +237,11 @@ class SILFontLoader {
         }
 
         bgFont.renderer.imageFiltering = Graphics.currentImageFiltering()
-        bgFont.renderer.flush(bgFont.picture)
+        Graphics.flushPendingImages()
+        bgFont.renderer.flush(bgFont.picture.texture)
         renderer.imageFiltering = Graphics.currentImageFiltering()
-        renderer.flush(picture)
+        Graphics.flushPendingImages() // images drawn before this text must stay under it
+        renderer.flush(picture.texture)
     }
 
     fun drawStringCentred(x: Float, y: Float, width: Float, text: String, col: Colour) {

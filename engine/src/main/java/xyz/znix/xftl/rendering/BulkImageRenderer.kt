@@ -128,13 +128,18 @@ class BulkImageRenderer : BulkRenderer() {
         numVerts++
     }
 
-    fun flush(image: Image) {
+    /**
+     * Draws the pushed vertices with [texture]. UVs are texture pixels
+     * (an image's offset already added), so any images of one texture can
+     * share a flush.
+     */
+    fun flush(texture: Texture) {
         if (numVerts == 0)
             return
 
         val shader = getShader()
 
-        image.texture.bind(imageFiltering) // Binds to GL_TEXTURE_2D
+        texture.bind(imageFiltering) // Binds to GL_TEXTURE_2D
 
         glBindVertexArray(getOrCreateVAO())
 
@@ -146,7 +151,7 @@ class BulkImageRenderer : BulkRenderer() {
 
         // Set the transform uniforms
         updateTransformMatrix(posTransformLoc, screenTransform)
-        updateUvTransformMatrix(image)
+        updateUvTransformMatrix(texture)
 
         glDrawArrays(GL_TRIANGLES, firstVertex, numVerts)
 
@@ -162,11 +167,11 @@ class BulkImageRenderer : BulkRenderer() {
         return
     }
 
-    private fun updateUvTransformMatrix(image: Image) {
-        // UVs are 0-1 in both axes.
+    private fun updateUvTransformMatrix(texture: Texture) {
+        // UVs are 0-1 in both axes; the pushed UVs are texture pixels.
         val m = uvMat
-        val w = image.texture.rawTextureWidth
-        val h = image.texture.rawTextureHeight
+        val w = texture.rawTextureWidth
+        val h = texture.rawTextureHeight
         m[0] = 1f / w
         m[1] = 0f
         m[2] = 0f
@@ -176,8 +181,8 @@ class BulkImageRenderer : BulkRenderer() {
         m[5] = 0f
 
         // Transform column, 1 is multiplied into this in the shader.
-        m[6] = image.textureOffsetX.f / w
-        m[7] = image.textureOffsetY.f / h
+        m[6] = 0f
+        m[7] = 0f
         m[8] = 0f
 
         uvMatBytes.clear()

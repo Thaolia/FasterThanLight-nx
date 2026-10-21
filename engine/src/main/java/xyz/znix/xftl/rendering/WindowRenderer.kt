@@ -96,6 +96,10 @@ class WindowRenderer(
         val wrappedOffsetX = bgOffsetX.mod(TILE_X) - TILE_X
         val wrappedOffsetY = bgOffsetY.mod(TILE_Y) - TILE_Y
 
+        // UVs are absolute texture pixels (see BulkImageRenderer.flush).
+        val uvOffsetX = backgroundImage.textureOffsetX.f
+        val uvOffsetY = backgroundImage.textureOffsetY.f
+
         var tileX = wrappedOffsetX
         while (tileX <= width) {
             var tileY = wrappedOffsetY
@@ -107,8 +111,8 @@ class WindowRenderer(
                     x.f + tileX + TILE_X,
                     y.f + tileY + TILE_Y,
 
-                    28f, 29f,
-                    28f + TILE_X, 29f + TILE_Y,
+                    28f + uvOffsetX, 29f + uvOffsetY,
+                    28f + TILE_X + uvOffsetX, 29f + TILE_Y + uvOffsetY,
 
                     Colour.white
                 )
@@ -118,7 +122,8 @@ class WindowRenderer(
             tileX += TILE_X
         }
         baseImage.imageFiltering = Graphics.currentImageFiltering()
-        baseImage.flush(backgroundImage)
+        Graphics.flushPendingImages() // keep the draw order with Graphics' batched images
+        baseImage.flush(backgroundImage.texture)
     }
 
     // Note the coordinates for this include the glow!

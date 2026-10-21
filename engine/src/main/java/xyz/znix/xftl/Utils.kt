@@ -127,6 +127,9 @@ object Utils {
      * will appear from [drawing].
      */
     fun drawStenciled(mode: StencilMode, stencil: () -> Unit, drawing: () -> Unit) {
+        // Images batched so far must land before the stencil state changes (Switch port).
+        xyz.znix.xftl.rendering.Graphics.flushPendingImages()
+
         // Mask out everything except the contents of the panel, where the ship may be drawn
         GL11.glClear(GL11.GL_STENCIL_BUFFER_BIT)
         GL11.glStencilMask(0xff)
@@ -138,6 +141,7 @@ object Utils {
         GL11.glStencilOp(GL11.GL_REPLACE, GL11.GL_KEEP, GL11.GL_KEEP)
 
         stencil()
+        xyz.znix.xftl.rendering.Graphics.flushPendingImages()
 
         // Find the stencil value that allows the stenciled image to be draw. A value of
         // one only allows drawing if that pixel was stenciled, a value of zero blocks drawing
@@ -152,6 +156,7 @@ object Utils {
         GL11.glStencilOp(GL11.GL_KEEP, GL11.GL_KEEP, GL11.GL_KEEP)
 
         drawing()
+        xyz.znix.xftl.rendering.Graphics.flushPendingImages()
 
         // Don't break anything else
         GL11.glDisable(GL11.GL_STENCIL_TEST)

@@ -38,6 +38,12 @@ abstract class BulkRenderer : AutoCloseable {
         }
     }
 
+    /** Drops any pushed vertices without drawing them. */
+    fun discard() {
+        data.clear()
+        numVerts = 0
+    }
+
     /**
      * Uploads the flipped [data] into the VBO (which must be bound to
      * GL_ARRAY_BUFFER) at the next free offset of a streaming ring, and

@@ -39,8 +39,41 @@ class Graphics {
     private val lineRenderer by lazy { BulkColourRenderer(GL11.GL_LINES) }
     private val imageRenderer by lazy { BulkImageRenderer() }
 
+    // Image draws are batched until the texture or the filtering changes, or
+    // until anything else is drawn or the GL state changes (flushImages):
+    // the engine draws hundreds of images per frame and each flush is a
+    // draw call, which the Switch's driver charges ~20 us for.
+    private var batchTexture: Texture? = null
+    private var batchFiltering: Int = 0
+
     // When non-zero, the renderers shouldn't be flushed if possible
     private var flushSuppression: Int = 0
+
+    /**
+     * Makes [image]'s texture (with the current filtering) the pending
+     * image batch, flushing the previous batch if it differs.
+     */
+    private fun beginImageBatch(image: Image) {
+        val filtering = currentImageFiltering()
+        val texture = image.texture
+        if (batchTexture !== texture || batchFiltering != filtering) {
+            flushImages()
+            batchTexture = texture
+            batchFiltering = filtering
+            imageRenderer.imageFiltering = filtering
+        }
+    }
+
+    /**
+     * Draws the pending image batch, if any. Called before any other kind
+     * of draw or GL state change, and by the game loop at the end of the
+     * frame, so draw order is unchanged.
+     */
+    fun flushImages() {
+        val texture = batchTexture ?: return
+        batchTexture = null
+        imageRenderer.flush(texture)
+    }
 
     fun fillRect(x: Int, y: Int, width: Int, height: Int) {
         fillRect(x.f, y.f, width.f, height.f)
@@ -51,8 +84,10 @@ class Graphics {
         quadRenderer.pushVert(x + width, y, colour)
         quadRenderer.pushVert(x + width, y + height, colour)
         quadRenderer.pushVert(x, y + height, colour)
-        if (flushSuppression == 0)
+        if (flushSuppression == 0) {
+            flushImages()
             quadRenderer.flush()
+        }
     }
 
     fun drawRect(x: Int, y: Int, widthMinusOne: Int, heightMinusOne: Int) {
@@ -95,8 +130,10 @@ class Graphics {
 
         lineRenderer.pushVert(x1, y1, colour)
         lineRenderer.pushVert(x2, y2, colour)
-        if (flushSuppression == 0)
+        if (flushSuppression == 0) {
+            flushImages()
             lineRenderer.flush()
+        }
     }
 
     fun fillOval(x: Float, y: Float, width: Float, height: Float) {
@@ -117,10 +154,14 @@ class Graphics {
      * other stuff too.
      */
     fun drawImagePieSlice(image: Image, x: Float, y: Float, startAngle: Float, endAngle: Float, filter: Colour) {
+        beginImageBatch(image)
+        val offsetX = image.textureOffsetX.f
+        val offsetY = image.textureOffsetY.f
+
         fun point(px: Float, py: Float) {
             imageRenderer.pushVert(
                 px + x, py + y,
-                px, py,
+                px + offsetX, py + offsetY,
                 filter.r, filter.g, filter.b, filter.a
             )
         }
@@ -164,15 +205,14 @@ class Graphics {
         drawTriangle(360, 135, 225)
         drawTriangle(360, 225, 270)
         drawTriangle(360, 270, 360)
-
-        imageRenderer.imageFiltering = currentImageFiltering()
-        imageRenderer.flush(image)
     }
 
     fun drawCustomQuads(fn: (BulkColourRenderer) -> Unit) {
         fn(quadRenderer)
-        if (flushSuppression == 0)
+        if (flushSuppression == 0) {
+            flushImages()
             quadRenderer.flush()
+        }
     }
 
     /**
@@ -220,6 +260,7 @@ class Graphics {
         flushSuppression--
 
         if (flushSuppression == 0) {
+            flushImages()
             quadRenderer.flush()
             triangleRenderer.flush()
             lineRenderer.flush()
@@ -297,6 +338,7 @@ class Graphics {
     }
 
     fun clear(colour: Colour) {
+        flushImages()
         GL11.glClearColor(colour.r, colour.g, colour.b, colour.a)
         GL11.glClear(GL11.GL_COLOR_BUFFER_BIT)
 
@@ -319,6 +361,8 @@ class Graphics {
     fun recoverFromAbortedRender() {
         transformStack.clear()
         loadIdentityMatrix()
+        batchTexture = null
+        imageRenderer.discard()
     }
 
     fun loadIdentityMatrix() {
@@ -341,8 +385,10 @@ class Graphics {
             lineRenderer.pushVert(x, y, colour)
         }
 
-        if (flushSuppression == 0)
+        if (flushSuppression == 0) {
+            flushImages()
             lineRenderer.flush()
+        }
     }
 
     private fun fillArc(
@@ -355,8 +401,10 @@ class Graphics {
             triangleRenderer.pushVert(lastX, lastY, colour)
         }
 
-        if (flushSuppression == 0)
+        if (flushSuppression == 0) {
+            flushImages()
             triangleRenderer.flush()
+        }
     }
 
     private fun addArcVertices(
@@ -402,13 +450,15 @@ class Graphics {
         filter: Colour,
         alpha: Float
     ) {
-        imageRenderer.imageFiltering = currentImageFiltering()
+        beginImageBatch(image)
+        // UVs are absolute texture pixels, so sub-images of one texture batch together.
+        val offsetX = image.textureOffsetX.f
+        val offsetY = image.textureOffsetY.f
         imageRenderer.pushImage(
             x, y, x2, y2,
-            srcX1, srcY1, srcX2, srcY2,
+            srcX1 + offsetX, srcY1 + offsetY, srcX2 + offsetX, srcY2 + offsetY,
             filter.r, filter.g, filter.b, alpha
         )
-        imageRenderer.flush(image)
     }
 
     companion object {
@@ -416,6 +466,11 @@ class Graphics {
 
         fun getTextureTransformMatrix(): Matrix3f {
             return CURRENT!!.transform
+        }
+
+        /** Draws the current Graphics' pending image batch (see [flushImages]). */
+        fun flushPendingImages() {
+            CURRENT?.flushImages()
         }
 
         /**
