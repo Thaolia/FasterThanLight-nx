@@ -149,6 +149,19 @@ to 1.6 M live objects to mark), and 225 to 770 ms frames that coincide with burs
 (344 KB to 1.4 MB in the period: a beacon jump or an event loading a ship's images and events).
 The music warnings (`unqueue got 0`, `source not PLAYING`) follow those long frames.
 
+Load instrumentation and loading screen (2026-10-21, after the tenth run): `perf: slow frame`
+lines on the desktop replays (machine shared with other builds, so absolute times are inflated;
+the proportions hold): entering the hangar is 16 XML files (734 ms Release, 2.5 to 3.3 s Debug)
+plus 39 images (120 to 280 ms); starting a run is 161 images (212 ms Release) plus the music
+priming (50 to 80 ms Release, 230 to 240 ms Debug); the trap-beacon event 29 images and a music
+start; `perf: init loads` is 55 XML files (7.6 s Debug) and 14 images (0.27 s). XML parsing is
+the load cost now, not images. The loading screen (`PlatformSpecific.showLoading`) was checked
+on `WORMHOLE_DUMP_LOADING=1` dumps: the start-up frame is the label alone on black, the hangar,
+START and CONTINUE frames show the previous screen with the label bottom right; all other frames
+unchanged (hangar in reference state A plus the two rasteriser pixels, menus identical). Replaying
+in a bare directory (no `ftl-path.txt`) found that a missing `ftl.dat` crashed in
+`FTLFinder.findSteam` on the runtime's null `user.home`; fixed.
+
 ## Desktop Release profile (perf, 2026-10-21)
 
 `perf record -F 999` on the combat replay, `build-desktop-release` (x86). Two caveats: under

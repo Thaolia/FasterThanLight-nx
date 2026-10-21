@@ -1,5 +1,6 @@
 package xyz.znix.xftl
 
+import xyz.znix.xftl.sys.LoadStats
 import org.jdom2.Document
 import xyz.znix.xftl.game.MainGame
 import xyz.znix.xftl.modding.*
@@ -172,6 +173,14 @@ open class Datafile(val vanilla: IVanillaDatafile, slipstreamMods: List<Slipstre
     }
 
     fun parseXML(file: FTLFile): Document {
+        val start = System.nanoTime()
+        val document = parseXMLTimed(file)
+        LoadStats.xmlFiles++
+        LoadStats.xmlNanos += System.nanoTime() - start
+        return document
+    }
+
+    private fun parseXMLTimed(file: FTLFile): Document {
         val source = patcher.files[file.name]!!
 
         // Don't cache vanilla XML files, they're quick to parse.
@@ -190,7 +199,7 @@ open class Datafile(val vanilla: IVanillaDatafile, slipstreamMods: List<Slipstre
         val document = source.openXML()
 
         if (canCache) {
-            println("Caching patched XML file '${file.name}'")
+            org.newdawn.slick.util.Log.info("Caching patched XML file '${file.name}'")
             xmlCache.save(file, source, document)
         }
 
@@ -219,7 +228,7 @@ open class Datafile(val vanilla: IVanillaDatafile, slipstreamMods: List<Slipstre
             val modDir = PlatformSpecific.INSTANCE.modsDirectory
             val modOrderFile = modDir.resolve("order.txt")
             if (Files.isRegularFile(modOrderFile)) {
-                println("Using mod order file: '$modOrderFile'")
+                org.newdawn.slick.util.Log.info("Using mod order file: '$modOrderFile'")
                 mods = Files.readAllLines(modOrderFile)
                     .filter { it.isNotBlank() }
                     .filter { !it.startsWith("//") } // Comments
@@ -232,8 +241,11 @@ open class Datafile(val vanilla: IVanillaDatafile, slipstreamMods: List<Slipstre
                         }
                     }
             } else {
-                println("Missing mod order file, mods disabled: '$modOrderFile'")
+                org.newdawn.slick.util.Log.info("Missing mod order file, mods disabled: '$modOrderFile'")
                 mods = Collections.emptyList()
+            }
+            for (mod in mods) {
+                org.newdawn.slick.util.Log.info("Mod: ${mod.name}")
             }
 
             return Datafile(vanilla, mods)

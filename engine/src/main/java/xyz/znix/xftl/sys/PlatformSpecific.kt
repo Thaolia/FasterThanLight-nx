@@ -41,6 +41,14 @@ abstract class PlatformSpecific {
     open val isTouchUi: Boolean get() = false
 
     /**
+     * Called right before a long synchronous load (the hangar, a run starting
+     * or resuming, a beacon jump): a platform without a loading thread can
+     * draw a loading screen and present it, so the player sees that instead
+     * of a frozen frame (Switch port). Default: nothing.
+     */
+    open fun showLoading() {}
+
+    /**
      * Hooks for moving saves in and out of the game on platforms where the
      * save directory isn't directly user-accessible (Android's SAF). Null on
      * platforms that expose the save directory directly (desktop), in which

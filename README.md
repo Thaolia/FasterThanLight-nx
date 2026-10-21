@@ -79,11 +79,15 @@ at every Save + Quit and sector jump) and `ProjectWormhole/mods/`. Mods are Slip
 files (or unpacked directories) placed there and listed one per line in
 `ProjectWormhole/mods/order.txt`; without that file no mod is loaded.
 
+A "LOADING..." label shows while the game starts, enters the hangar, starts or resumes a run
+and changes beacon: the console loads everything synchronously, so those are pauses.
+
 Controls: touch as on Android (tap, long press = right click, two fingers = wheel); left stick
 moves a cursor drawn with FTL's own pointer, A = left click, B = right click, X = space (pause),
 Y = enter, D-pad = arrows, L/R and right stick = wheel, Plus = escape, Minus = tab. The cursor
 appears after pad input and hides on touch. `log.txt` gets a `perf:` line every 5 s (fps, worst
-frame, GC runs and time, heap); include it when reporting slowdowns.
+frame, GC runs and time, heap) and a `perf: slow frame` line for every frame of 80 ms or more
+with what it loaded; include them when reporting slowdowns.
 
 Ryujinx: its virtual SD card is `%AppData%\Ryujinx\sdcard`, so the same layout goes to
 `sdcard\switch\wormhole\ftl.dat`; open the NRO with File → Load Application, or put it next

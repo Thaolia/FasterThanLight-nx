@@ -7,6 +7,7 @@ import org.newdawn.slick.opengl.ImageData
 import org.newdawn.slick.opengl.ImageDataFactory
 import org.newdawn.slick.opengl.InternalTextureLoader
 import org.newdawn.slick.opengl.PNGDecoder
+import xyz.znix.xftl.sys.LoadStats
 import xyz.znix.xftl.sys.ResourceContext
 import java.io.BufferedInputStream
 import java.io.IOException
@@ -174,11 +175,15 @@ object TextureLoader {
     }
 
     fun loadImage(context: ResourceContext, stream: InputStream, path: String): Image {
+        val start = System.nanoTime()
         val imageData = ImageDataFactory.getImageDataFor(path)
 
         // Discard the result, we'll get the same thing by calling imageBufferData later
         imageData.loadImage(BufferedInputStream(stream), false, null)
 
-        return loadImage(context, imageData)
+        val image = loadImage(context, imageData)
+        LoadStats.images++
+        LoadStats.imageNanos += System.nanoTime() - start
+        return image
     }
 }

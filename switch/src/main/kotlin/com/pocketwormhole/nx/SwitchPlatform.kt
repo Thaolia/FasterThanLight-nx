@@ -26,6 +26,13 @@ object SwitchPlatform : PlatformSpecific() {
 
     override fun findRunningInstanceDat(): Path? = null
 
+    /** Installed by SwitchGameContainer: draws and presents the loading screen. */
+    var loadingScreen: (() -> Unit)? = null
+
+    override fun showLoading() {
+        loadingScreen?.invoke()
+    }
+
     override val saveTransfer: SaveTransfer = object : SaveTransfer {
         override fun exportSave(bytes: ByteArray) {
             Files.write(transferFile, bytes)

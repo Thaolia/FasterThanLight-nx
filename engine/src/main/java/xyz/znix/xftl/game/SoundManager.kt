@@ -1,5 +1,6 @@
 package xyz.znix.xftl.game
 
+import xyz.znix.xftl.sys.LoadStats
 import com.jcraft.jorbis.VorbisFile
 import org.jdom2.Element
 import org.lwjgl.openal.AL10
@@ -321,8 +322,12 @@ class RealSoundManager(private val df: Datafile, context: ResourceContext) : Sou
             false -> 0.8f
         }
 
+        // Reading the OGG out of the datafile and parsing its headers counts as the
+        // music start, with the first buffers decoded by play() (LoadStats).
+        val openStart = System.nanoTime()
         val inputStream = VorbisInputStream(df, df[fileName])
         val file = VorbisFile(inputStream, null, 0)
+        LoadStats.musicNanos += System.nanoTime() - openStart
         if (org.newdawn.slick.util.Log.isDebugEnabled()) {
             org.newdawn.slick.util.Log.info("switchToMusic: $fileName")
         }

@@ -31,11 +31,15 @@ target_compile_options(${PROJECT_NAME} PRIVATE
 # gives an application ~3.2 GB, so collect early and fail loudly well before the OS refuses memory.
 # Collected objects are freed by the game thread in slices (see patchClearwingRuntime), so the
 # heap stays above the live size for some seconds after a collection: keep the "collect on every
-# allocation" threshold well above the ~300 MB peaks seen in play.
+# allocation" threshold well above the ~300 MB peaks seen in play. A collection marks the 1.1 to
+# 1.6 M live objects in ~120 ms on the Switch, so collect every ~4 M allocations or 256 MiB of
+# growth (about a minute in flight, see docs/TESTPLAN.md) rather than Clearwing's 1 M / 64 MiB
+# (every 10 to 15 s); the garbage waits in the heap, ~65 bytes per object.
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     GC_HEAP_THRESHOLD=805306368
     GC_HEAP_OOM_THRESHOLD=1610612736
-    GC_MEM_THRESHOLD=67108864
+    GC_MEM_THRESHOLD=268435456
+    GC_OBJECT_THRESHOLD=4000000
 )
 
 if(NINTENDO_SWITCH)

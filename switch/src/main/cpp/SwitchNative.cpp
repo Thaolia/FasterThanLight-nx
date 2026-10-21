@@ -195,6 +195,10 @@ bool presentAndContinue() {
     return appletMainLoop();
 }
 
+void presentOnly() {
+    eglSwapBuffers(gDisplay, gSurface);
+}
+
 #else // desktop (SDL2)
 
 SDL_Window *gWindow = nullptr;
@@ -498,6 +502,19 @@ bool presentAndContinue() {
     return !gQuitRequested;
 }
 
+// A frame presented outside the game loop (the loading screen): no script step, no frame count.
+// WORMHOLE_DUMP_LOADING=1 dumps each one as frame_loading_NNN.ppm for the headless checks.
+void presentOnly() {
+    static const bool dumpLoading = getenv("WORMHOLE_DUMP_LOADING") != nullptr;
+    static int loadingFrames = 0;
+    if (dumpLoading) {
+        char name[32];
+        snprintf(name, sizeof name, "loading_%03d", loadingFrames++);
+        dumpFrame(name);
+    }
+    SDL_GL_SwapWindow(gWindow);
+}
+
 #endif
 
 GLuint compileShader(GLenum type, const char *source) {
@@ -658,6 +675,10 @@ jbool SM_com_pocketwormhole_nx_SwitchNative_update_R_boolean(jcontext ctx) {
     gSwapNanos += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - swapStart).count();
     pollInput();
     return keepRunning;
+}
+
+void SM_com_pocketwormhole_nx_SwitchNative_present(jcontext ctx) {
+    presentOnly();
 }
 
 void SM_com_pocketwormhole_nx_SwitchNative_perfFrameParts_long_long(jcontext ctx, jlong updateNanos, jlong renderNanos) {

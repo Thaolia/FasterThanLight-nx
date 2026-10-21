@@ -78,12 +78,17 @@ mode applet (album) ne laisse pas assez de mémoire au moteur. Copiez `ftl.dat` 
 fichiers Slipstream `.ftl` (ou des dossiers décompressés) déposés là et listés un par ligne dans
 `ProjectWormhole/mods/order.txt` ; sans ce fichier, aucun mod n'est chargé.
 
+Une étiquette « LOADING... » s'affiche pendant le démarrage, l'entrée dans le hangar, le début ou
+la reprise d'une partie et les sauts de balise : la console charge tout de façon synchrone, ce
+sont des pauses.
+
 Commandes : tactile comme sur Android (tap, appui long = clic droit, deux doigts = molette) ;
 le stick gauche déplace un curseur dessiné avec le pointeur de FTL, A = clic gauche, B = clic
 droit, X = espace (pause), Y = entrée, croix = flèches, L/R et stick droit = molette, Plus =
 échap, Moins = tab. Le curseur apparaît après une action manette et disparaît au toucher.
 `log.txt` reçoit une ligne `perf:` toutes les 5 s (fps, pire image, passages et durée du GC,
-tas) ; joignez-la à tout signalement de lenteur.
+tas) et une ligne `perf: slow frame` pour toute image de 80 ms ou plus, avec ce qu'elle a
+chargé ; joignez-les à tout signalement de lenteur.
 
 Ryujinx : sa carte SD virtuelle est `%AppData%\Ryujinx\sdcard`, même disposition donc dans
 `sdcard\switch\wormhole\ftl.dat` ; ouvrez le NRO par Fichier → Charger une application, ou

@@ -74,10 +74,13 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   instructions (`mrs gcspr_el0`, `gcspopm`, `mrs/msr tpidr2_el0`, `smstop`; dead code on hardware)
   so Ryujinx's JIT can translate C++ exception unwinding; see `docs/RUNTIME_GAPS.md`.
 - GC thresholds are overridden with `-D` in `CMakeLists.txt` (`GC_HEAP_THRESHOLD` 768 MiB,
-  `GC_HEAP_OOM_THRESHOLD` 1.5 GiB, `GC_MEM_THRESHOLD` 64 MiB); the Clearwing defaults assume
-  gigabytes. Past `GC_HEAP_THRESHOLD` the runtime collects on *every* allocation, so the heap
-  (live objects plus the ones still awaiting the sweep, below) must stay well below it; play
-  peaks at ~300 MiB.
+  `GC_HEAP_OOM_THRESHOLD` 1.5 GiB, `GC_MEM_THRESHOLD` 256 MiB, `GC_OBJECT_THRESHOLD` 4 M
+  allocations); the Clearwing defaults (2.5 GiB / 100 MB / 1 M) assume gigabytes and, in
+  flight, collected every 10 to 15 s for ~120 ms each (marking 1.1 to 1.6 M live objects), so
+  the two growth thresholds are set for about a collection a minute. Past `GC_HEAP_THRESHOLD`
+  the runtime collects on *every* allocation, so the heap (live objects plus the ones still
+  awaiting the sweep, below) must stay well below it; play peaked at ~300 MiB with the old
+  thresholds, the garbage waiting for a collection adds ~65 bytes per allocation.
 - Sweep: the runtime's collection thread only runs finalizers and hands collected objects to
   `wormholePendingFree`; `SwitchNative.update()` erases and deletes them on the game thread with
   `wormholeSweepPending(3 ms)` every frame (patch in `switch/build.gradle.kts`, reasons in
@@ -93,7 +96,12 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   objects `pending` deletion, heap MiB, live objects, allocations,
   then draw calls, GL buffer uploads and
   the time spent inside `glBufferData`/`glDraw*` per frame (counted in the `GL11`/`GL30` shims)
-  and `RandomAccessFile` reads / KB / ms (jdk-extras, i.e. `ftl.dat` reads). A `perf: startup io`
+  and `RandomAccessFile` reads / KB / ms (jdk-extras, i.e. `ftl.dat` reads). Any frame of 80 ms
+  or more also gets a `perf: slow frame N ms: update U render R | ...` line from
+  `SwitchGameContainer` with what it loaded (`LoadStats` in the engine: images decoded and
+  uploaded by `TextureLoader`, XML files parsed by `Datafile`, music streams opened and primed
+  by `SoundManager` / `OpenALStreamPlayer`), or `no loads` when the time went to a collection or
+  to the game itself. A `perf: startup io`
   line gives the reads before the first frame and `SwitchGameContainer` logs `game.init`'s
   duration. Read them before touching a GC knob or guessing at a stall. The same patch step
   rewrites `Clearwing.h` so `pushStackFrame`/`popStackFrame` reset a frame's exception depth
@@ -117,7 +125,12 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   controller cursor (left stick), A/B = left/right button, X = space, Y = enter, D-pad = arrows,
   L/R + right stick = wheel, Plus = escape, Minus = tab.
 - `SwitchPlatform`: data under `sdmc:/switch/wormhole` (desktop: `./sdmc/switch/wormhole`), touch UI
-  on, save transfer through the fixed `continue.sav` next to the data.
+  on, save transfer through the fixed `continue.sav` next to the data, and the engine's
+  `showLoading()` hook routed to `SwitchGameContainer.showLoadingScreen()`: the current screen
+  drawn again with a "LOADING..." label (the baked Roboto font, so it works before `ftl.dat` is
+  open: the start-up shows the label alone on black) and presented through `SwitchNative.present()`
+  (a bare swap, no input poll or script step) before the hangar, a run start or resume, and the
+  beacon change of a jump. `WORMHOLE_DUMP_LOADING=1` dumps those frames on the desktop build.
 - `NativeLogSink`: engine `Log` → `SwitchNative.log` (stdout / nxlink + `log.txt`).
 - `NativeFloatWriter`: `BulkRenderer.floatWriter` installed by the launcher; `NativeBuffers.putFloats`
   copies an image's 48 vertex floats into the direct buffer with one `memcpy` instead of 48

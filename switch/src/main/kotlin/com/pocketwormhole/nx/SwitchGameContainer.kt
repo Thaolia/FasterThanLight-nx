@@ -4,13 +4,19 @@ import org.lwjgl.opengl.GL11
 import org.newdawn.slick.KeyListener
 import org.newdawn.slick.MouseListener
 import org.newdawn.slick.util.Log
+import xyz.znix.xftl.SILFontLoader
+import xyz.znix.xftl.f
 import xyz.znix.xftl.game.MainGame
 import xyz.znix.xftl.rendering.BulkColourRenderer
 import xyz.znix.xftl.rendering.BulkImageRenderer
+import xyz.znix.xftl.rendering.Colour
 import xyz.znix.xftl.rendering.Cursor
 import xyz.znix.xftl.rendering.Graphics
 import xyz.znix.xftl.rendering.ShaderProgramme
 import xyz.znix.xftl.sys.GameContainer
+import xyz.znix.xftl.sys.LoadStats
+import xyz.znix.xftl.sys.ResourceContext
+import xyz.znix.xftl.sys.XftlResources
 
 /**
  * Drives the engine from the Java main loop: input polling, update, render straight into the
@@ -29,6 +35,14 @@ class SwitchGameContainer(
     private var exitRequested = false
     private var currentCursor: Cursor? = null
     private var padCursorBroken = false
+    private var gameInitialised = false
+
+    // The loading label's font: the engine's baked Roboto, readable before ftl.dat is open,
+    // loaded on first use into a context that lives as long as the process.
+    private val loadingFont: SILFontLoader by lazy {
+        val data = XftlResources.open("baked/roboto.font")!!.readBytes()
+        SILFontLoader(ResourceContext(), null, data).apply { scale = LOADING_SCALE.f }
+    }
 
     fun run() {
         BulkColourRenderer.onContextRecreated()
@@ -45,9 +59,15 @@ class SwitchGameContainer(
         if (game is KeyListener) input.addListener(game)
         if (game is MouseListener) input.addListener(game)
 
+        SwitchPlatform.loadingScreen = { showLoadingScreen() }
+        showLoadingScreen()
+
         val initStart = System.nanoTime()
         game.init(this)
+        gameInitialised = true
         Log.info("Game initialised in " + (System.nanoTime() - initStart) / 1_000_000 + " ms, entering the main loop")
+        Log.info("perf: init loads: " + LoadStats.describe())
+        LoadStats.reset()
 
         while (!exitRequested) {
             val now = System.nanoTime()
@@ -83,7 +103,21 @@ class SwitchGameContainer(
             drawPadCursor()
             g.flushImages()
             input.markRendered()
-            SwitchNative.perfFrameParts(renderStart - updateStart, System.nanoTime() - renderStart)
+            val renderEnd = System.nanoTime()
+            SwitchNative.perfFrameParts(renderStart - updateStart, renderEnd - renderStart)
+
+            // A hitch and what it loaded (or "no loads": a collection, or the game itself).
+            // Measured from the input dispatch: the state switches, and their loads, run from
+            // the input handlers.
+            if (renderEnd - now >= SLOW_FRAME_NANOS) {
+                Log.info(
+                    "perf: slow frame " + (renderEnd - now) / 1_000_000 + " ms: input " +
+                        (updateStart - now) / 1_000_000 + " update " +
+                        (renderStart - updateStart) / 1_000_000 + " render " +
+                        (renderEnd - renderStart) / 1_000_000 + " | " + LoadStats.describe()
+                )
+            }
+            LoadStats.reset()
 
             if (!SwitchNative.update()) {
                 Log.info("Exit requested by the system")
@@ -95,6 +129,46 @@ class SwitchGameContainer(
 
     override fun exit() {
         exitRequested = true
+    }
+
+    /**
+     * Draws the current screen again with a "LOADING..." label and presents it, right before a
+     * long synchronous load (PlatformSpecific.showLoading): the player sees the label instead
+     * of a frozen frame. Before game.init there is no screen yet, so the label sits alone.
+     */
+    fun showLoadingScreen() {
+        GL11.glViewport(0, 0, GAME_W, GAME_H)
+        GL11.glClearColor(0f, 0f, 0f, 1f)
+        GL11.glClear(GL11.GL_COLOR_BUFFER_BIT or GL11.GL_STENCIL_BUFFER_BIT)
+        if (gameInitialised) {
+            try {
+                game.render(this, g)
+            } catch (ex: Exception) {
+                Log.error("Exception while drawing the screen behind the loading label", ex)
+                g.recoverFromAbortedRender()
+            }
+        }
+
+        g.loadIdentityMatrix()
+        val font = loadingFont
+        // getWidth follows the font's scale; the vertical metrics do not.
+        val textWidth = font.getWidth(LOADING_TEXT)
+        val textHeight = font.lineSpacing * LOADING_SCALE
+        val baseline = font.baselineToTop * LOADING_SCALE
+        if (gameInitialised) {
+            // Bottom-right corner, over whatever the screen shows.
+            val boxWidth = textWidth + 2 * LOADING_PAD
+            val boxHeight = textHeight + 2 * LOADING_PAD
+            val boxX = GAME_W - LOADING_MARGIN - boxWidth
+            val boxY = GAME_H - LOADING_MARGIN - boxHeight
+            g.colour = Colour(0f, 0f, 0f, 0.7f)
+            g.fillRect(boxX, boxY, boxWidth, boxHeight)
+            font.drawString((boxX + LOADING_PAD).f, (boxY + LOADING_PAD + baseline).f, LOADING_TEXT, Colour.white)
+        } else {
+            font.drawString((GAME_W - textWidth) / 2f, (GAME_H + baseline) / 2f, LOADING_TEXT, Colour.white)
+        }
+        g.flushImages()
+        SwitchNative.present()
     }
 
     override fun setCursor(cursor: Cursor?) {
@@ -131,5 +205,13 @@ class SwitchGameContainer(
 
         /** FTL's plain arrow (pointerValid is the hover variant). */
         private const val DEFAULT_CURSOR = "img/mouse/pointerInvalid.png"
+
+        // Frames at or above this get a "perf: slow frame" line with their loads.
+        private const val SLOW_FRAME_NANOS = 80_000_000L
+
+        private const val LOADING_TEXT = "LOADING..."
+        private const val LOADING_SCALE = 2
+        private const val LOADING_PAD = 8
+        private const val LOADING_MARGIN = 24
     }
 }

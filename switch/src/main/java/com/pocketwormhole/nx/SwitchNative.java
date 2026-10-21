@@ -20,6 +20,12 @@ public final class SwitchNative {
     /** Time spent in game.update and game.render this frame, for the `perf:` log line. */
     public static native void perfFrameParts(long updateNanos, long renderNanos);
 
+    /**
+     * Swaps the buffers without polling input or stepping the desktop script: the loading
+     * screen drawn inside a frame (SwitchGameContainer.showLoadingScreen).
+     */
+    public static native void present();
+
     public static native void shutdown();
 
     public static native String glVersion();

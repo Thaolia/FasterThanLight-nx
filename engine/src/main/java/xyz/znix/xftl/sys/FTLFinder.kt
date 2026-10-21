@@ -40,7 +40,8 @@ object FTLFinder {
     private fun findSteam(): List<Path> {
         // Steam stores a list of library locations in VDF files
         // Search those to try and find an FTL installation
-        val userDir = System.getProperty("user.home")
+        // Null on the Clearwing runtime (Switch port): no Steam there anyway.
+        val userDir = System.getProperty("user.home") ?: return emptyList()
         val vdfPaths = STEAM_LOCATIONS
             .map { it.replace("~", userDir) }
             .map { Paths.get(it) }

@@ -146,7 +146,11 @@ public class OpenALStreamPlayer {
         AL10.alSourceStop(source);
         removeBuffers();
 
+        // The first BUFFER_COUNT sections are decoded here, on the game thread (LoadStats).
+        long start = System.nanoTime();
         startPlayback();
+        LoadStats.musicStarts++;
+        LoadStats.musicNanos += System.nanoTime() - start;
     }
 
     public void stop() {

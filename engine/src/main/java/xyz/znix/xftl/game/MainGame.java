@@ -108,6 +108,7 @@ public class MainGame implements Game {
             loadDatafile();
         }
 
+        PlatformSpecific.INSTANCE.showLoading();
         SelectShipState state = new SelectShipState(datafile, this);
         setCurrentState(state);
     }
@@ -162,6 +163,7 @@ public class MainGame implements Game {
         }
 
         try {
+            PlatformSpecific.INSTANCE.showLoading();
             byte[] bytes = Files.readAllBytes(path);
             InGameState.GameContent content = getGameContent();
             VanillaSaveData data = VanillaSaveParser.INSTANCE.parse(bytes, bpId -> {
@@ -213,6 +215,7 @@ public class MainGame implements Game {
     public void startNewGame(@NotNull String shipName, Difficulty difficulty, EditableShip customised) {
         // A new run replaces any saved one
         deleteRunSave();
+        PlatformSpecific.INSTANCE.showLoading();
         InGameState inGameState = new InGameState(this, content, shipName, difficulty, customised);
         setCurrentState(inGameState);
     }
@@ -302,6 +305,7 @@ public class MainGame implements Game {
     }
 
     public void loadSavedGame(Document savedGame) {
+        PlatformSpecific.INSTANCE.showLoading();
         InGameState inGameState = new InGameState(this, content, savedGame);
         setCurrentState(inGameState);
     }

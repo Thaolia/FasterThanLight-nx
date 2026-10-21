@@ -842,6 +842,7 @@ public class InGameState extends MainGame.GameState {
             if (playerJumpOut == 0 && jumpOutTarget != null) {
                 Beacon target = jumpOutTarget;
                 jumpOutTarget = null;
+                xyz.znix.xftl.sys.PlatformSpecific.INSTANCE.showLoading();
                 setCurrentBeacon(target);
                 leaveCrewLostInJump();
 
