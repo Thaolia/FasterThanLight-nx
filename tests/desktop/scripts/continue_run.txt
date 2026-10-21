@@ -1,0 +1,5 @@
+# Second launch after save_quit.txt: the menu lists CONTINUE first; clicking it must load the saved
+# run (frame_continued shows the in-flight screen, not the hangar).
+1500 click 1095 305
+9000 dump frame_continued
+9500 quit

@@ -43,6 +43,9 @@ class BulkImageRenderer : BulkRenderer() {
         )
     }
 
+    // One image's six vertices, filled by pushImage and written in one go.
+    private val quad = FloatArray(6 * 8)
+
     fun pushImage(
         x1: Float, y1: Float, // Corner A on-screen
         x2: Float, y2: Float, // Corner B on-screen
@@ -50,13 +53,38 @@ class BulkImageRenderer : BulkRenderer() {
         u2: Float, v2: Float, // Corner B in-texture
         r: Float, g: Float, b: Float, a: Float // Modulate colour
     ) {
-        pushVert(x1, y1, u1, v1, r, g, b, a)
-        pushVert(x2, y2, u2, v2, r, g, b, a)
-        pushVert(x2, y1, u2, v1, r, g, b, a)
+        // Same vertices, in the same order, as six pushVert calls, but the
+        // four corners are transformed once each and the 48 floats are
+        // written in one batch (see BulkRenderer.putFloats).
+        checkSize(6 * 8 * 4)
 
-        pushVert(x1, y1, u1, v1, r, g, b, a)
-        pushVert(x1, y2, u1, v2, r, g, b, a)
-        pushVert(x2, y2, u2, v2, r, g, b, a)
+        val m = Graphics.getTextureTransformMatrix()
+        val m00 = m.m00
+        val m01 = m.m01
+        val m02 = m.m02
+        val m10 = m.m10
+        val m11 = m.m11
+        val m12 = m.m12
+        val ax = x1 * m00 + y1 * m01 + m02 // (x1, y1)
+        val ay = x1 * m10 + y1 * m11 + m12
+        val bx = x2 * m00 + y2 * m01 + m02 // (x2, y2)
+        val by = x2 * m10 + y2 * m11 + m12
+        val cx = x2 * m00 + y1 * m01 + m02 // (x2, y1)
+        val cy = x2 * m10 + y1 * m11 + m12
+        val dx = x1 * m00 + y2 * m01 + m02 // (x1, y2)
+        val dy = x1 * m10 + y2 * m11 + m12
+
+        // Written out by hand: a local function would allocate a closure per image.
+        val q = quad
+        q[0] = ax; q[1] = ay; q[2] = u1; q[3] = v1; q[4] = r; q[5] = g; q[6] = b; q[7] = a
+        q[8] = bx; q[9] = by; q[10] = u2; q[11] = v2; q[12] = r; q[13] = g; q[14] = b; q[15] = a
+        q[16] = cx; q[17] = cy; q[18] = u2; q[19] = v1; q[20] = r; q[21] = g; q[22] = b; q[23] = a
+        q[24] = ax; q[25] = ay; q[26] = u1; q[27] = v1; q[28] = r; q[29] = g; q[30] = b; q[31] = a
+        q[32] = dx; q[33] = dy; q[34] = u1; q[35] = v2; q[36] = r; q[37] = g; q[38] = b; q[39] = a
+        q[40] = bx; q[41] = by; q[42] = u2; q[43] = v2; q[44] = r; q[45] = g; q[46] = b; q[47] = a
+
+        putFloats(q, 48)
+        numVerts += 6
     }
 
     fun pushVert(x: Float, y: Float, u: Float, v: Float) {

@@ -16,6 +16,8 @@ abstract class BulkRenderer : AutoCloseable {
 
     private var indicesAreQuads = false
     private val transformMatData = generateBuffer(4 * 9).asFloatBuffer()
+    private var transformSizeX = -1
+    private var transformSizeY = -1
 
     override fun close() {
         if (vao != 0) {
@@ -62,9 +64,18 @@ abstract class BulkRenderer : AutoCloseable {
         // Also note that positive is up, instead of down, so we have
         // to flip that around.
 
-        transformMatData.clear()
-
         val size = ShaderProgramme.SHADER_SCREEN_SIZE
+
+        // The matrix only depends on the screen size: rebuild it when
+        // that changes rather than on every flush (hundreds per frame).
+        if (size.x == transformSizeX && size.y == transformSizeY) {
+            GL30.glUniformMatrix3fv(uniformLocation, false, transformMatData)
+            return
+        }
+        transformSizeX = size.x
+        transformSizeY = size.y
+
+        transformMatData.clear()
 
         transformMatData.put(2f / size.x)
         transformMatData.put(0f)
@@ -155,5 +166,34 @@ abstract class BulkRenderer : AutoCloseable {
         return ByteBuffer.allocateDirect(size).apply {
             order(ByteOrder.nativeOrder())
         }
+    }
+
+    /**
+     * Appends [count] floats from [values] to [data] (which must have room,
+     * see [checkSize]). Goes through [floatWriter] when a platform installed
+     * one: on the Switch port every ByteBuffer.putFloat is a transpiled call
+     * chain, and an image is 48 floats.
+     */
+    protected fun putFloats(values: FloatArray, count: Int) {
+        val writer = floatWriter
+        if (writer != null) {
+            writer.put(data, values, count)
+        } else {
+            for (i in 0 until count)
+                data.putFloat(values[i])
+        }
+    }
+
+    /**
+     * Bulk float writer a platform may install (see [putFloats]). Must write
+     * [count] floats at the buffer's position and advance it by 4 * [count].
+     */
+    interface FloatWriter {
+        fun put(dst: ByteBuffer, values: FloatArray, count: Int)
+    }
+
+    companion object {
+        @JvmStatic
+        var floatWriter: FloatWriter? = null
     }
 }

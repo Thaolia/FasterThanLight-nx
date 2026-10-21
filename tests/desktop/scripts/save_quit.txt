@@ -1,0 +1,9 @@
+# NEW GAME -> hangar -> START -> pause menu (Escape) -> SAVE+QUIT: the run must be written to
+# ProjectWormhole/run-save.xml and continue.sav, and the main menu must come back with CONTINUE
+# at the top (frame_menu_after_save). Run from a fresh state; follow with continue_run.txt.
+1500 click 1095 305
+6000 click 1185 50
+14000 key 256
+15500 click 485 478
+18000 dump frame_menu_after_save
+18500 quit

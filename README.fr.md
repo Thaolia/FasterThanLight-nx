@@ -17,7 +17,7 @@ Games ; ce projet n'est ni affilié ni approuvé par eux.
 | 2. Moteur extrait dans un module JVM pur `engine/` | fait |
 | 3. Trous du runtime (`java.nio.file`, `RandomAccessFile`, parseur SAX…) + transpilation complète sur desktop | fait : un script sur le build desktop atteint le hangar, lance une partie et combat un pirate (voir docs/TESTPLAN.md) |
 | 4. Couche plateforme Switch (EGL/GL, OpenAL, tactile + curseur manette, swkbd, romfs) | **tourne sur une vraie Switch 1 (Atmosphère, mode application) : menu à 60 fps, hangar et combat jouables, curseur manette confirmé ; les blocages d'une minute après chaque GC ont disparu avec le balayage sur le thread du jeu (retour utilisateur) ; cadence en vol (20 à 25 fps) et écrans à effets restent à optimiser avec la ligne `perf:` de `log.txt`** |
-| 5. Jouabilité complète, mods, export/import `continue.sav` | à faire |
+| 5. Jouabilité complète, mods, export/import `continue.sav` | Save + Quit / CONTINUE vérifiés sur le build desktop ; chargement des mods (`order.txt`, `.ftl`) couvert par un test JVM ; parcours complet sur Switch, mode dock, veille/réveil et `continue.sav` relu par FTL PC restent à vérifier |
 
 ## Comment ça marche
 
@@ -72,7 +72,11 @@ SDK Android) ; son README est dans [docs/ANDROID_README.md](docs/ANDROID_README.
 
 Lancez le NRO en **mode application** (title override : maintenir R au lancement d'un jeu) — le
 mode applet (album) ne laisse pas assez de mémoire au moteur. Copiez `ftl.dat` dans
-`sdmc:/switch/wormhole/ftl.dat`. Sauvegardes, mods et journaux vivent sous `sdmc:/switch/wormhole/`.
+`sdmc:/switch/wormhole/ftl.dat`. Sauvegardes, mods et journaux vivent sous `sdmc:/switch/wormhole/` :
+`log.txt`, `ProjectWormhole/` (profil, `run-save.xml`, et le `continue.sav` au format vanilla écrit
+à chaque Save + Quit et à chaque saut de secteur) et `ProjectWormhole/mods/`. Les mods sont des
+fichiers Slipstream `.ftl` (ou des dossiers décompressés) déposés là et listés un par ligne dans
+`ProjectWormhole/mods/order.txt` ; sans ce fichier, aucun mod n'est chargé.
 
 Commandes : tactile comme sur Android (tap, appui long = clic droit, deux doigts = molette) ;
 le stick gauche déplace un curseur dessiné avec le pointeur de FTL, A = clic gauche, B = clic

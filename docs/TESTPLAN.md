@@ -17,6 +17,8 @@ for f in /tmp/frames/*.ppm; do convert "$f" "${f%.ppm}.png"; done
 | `tests/desktop/scripts/menu_hangar.txt` | main menu → NEW GAME → hangar | `frame_menu` (title, NEW GAME…QUIT), `frame_hangar` (Kestrel A, EASY/NORMAL/HARD, START) |
 | `tests/desktop/scripts/ambush_fight.txt` | hangar → START → intro dialogue → debug console `event TRAP_BEACON` → option 1 → autofire + targets | `frame_fight0` (Pirate Fighter in the TARGET panel), `frame_fight1..6` (weapons charging, missiles fired, hits on both ships, fires, hull damage) |
 | `tests/desktop/scripts/pad_cursor.txt` | main menu → left stick moves the controller cursor up-left → a click (touch) hides it | `frame_padcursor` (FTL's arrow pointer up-left of the centre), `frame_padcursor_hidden` (no pointer) |
+| `tests/desktop/scripts/save_quit.txt` | NEW GAME → START → Escape → SAVE+QUIT (485, 478) | `frame_menu_after_save` (menu with CONTINUE on top); `ProjectWormhole/run-save.xml` and `continue.sav` written |
+| `tests/desktop/scripts/continue_run.txt` | second launch after the above: CONTINUE (1095, 305) | `frame_continued` (the saved run in flight, intro dialogue open); the saves are consumed |
 
 Facts the scripts rely on (1280x720 logical coordinates):
 
@@ -32,6 +34,12 @@ Facts the scripts rely on (1280x720 logical coordinates):
   while the console is open.
 - Touch-UI autofire: tap AUTOFIRE (860, 657), tap the weapons to toggle them, tap AUTOFIRE again;
   targeting is "tap weapon, tap enemy room, tap again to confirm".
+- Pause menu (Escape, `key 256`) buttons, column at x = 485: CONTINUE 242, MAIN MENU 293,
+  HANGAR 330, RESTART 367, OPTIONS 404, CONTROLS 441, SAVE+QUIT 478, EXPORT SAVE 515,
+  IMPORT SAVE 552 (`frame_pause` in the session scratchpad, layout `assets/ui/escape_menu.xml`).
+- Pixel comparisons: the hangar frame of `menu_hangar.txt` is identical across builds and runs
+  (`compare -metric AE`), but one run in five showed ~3200 sub-1 %-intensity differences in the
+  top-left 461x122 region; rerun before blaming a change.
 - Controller cursor: starts at (640, 360), moves at up to 900 px/s (`SwitchInput.CURSOR_SPEED`)
   scaled by the stick deflection beyond the 0.2 dead zone; `stick -0.5 0.5` for 600 ms lands near
   (400, 120). The pointer is drawn only after pad input and hidden by the next touch.
@@ -140,10 +148,12 @@ addresses: symbolize with `perf script -F ip,dso`, the `MMAP2` event of the bina
 | ~5.5 % | jorbis Vorbis decoding of the music, on the game thread (`OpenALStreamPlayer.update`) |
 | 3.6 % | `isInstance` (casts, `instanceof`, catch matching) |
 
-Candidate fixes, in order: a lock-free per-thread cache in front of the literal pool; one native
-`memcpy` of a prepared `float[48]` per image instead of 48 `putFloat` calls (engine hook
-`BulkRenderer.floatWriter`, Switch implementation in `NativeBuffers`); music decoding with
-stb_vorbis natively or on another thread; fewer allocations in flight (200 k per 5 s).
+Done since (commit after this note): the lock-free per-thread literal cache and the one-`memcpy`
+image push (`BulkRenderer.floatWriter`, `NativeFloatWriter`), plus the screen matrix rebuilt only
+when the size changes. Desktop Release in flight: `render` 10 to 14 ms vs 8 to 15 ms before
+(x86 is dominated by llvmpipe, so inconclusive there); hangar frame pixel-identical. The Switch
+numbers are the real measure. Left: music decoding with stb_vorbis natively or on another
+thread; fewer allocations in flight (200 k per 5 s).
 
 ## Desktop Release A/B: Clearwing value checks on vs off (2026-10-21)
 
@@ -171,8 +181,12 @@ the remaining load time is not image decoding.
   Touch input on the Switch not reported yet; both in Ryujinx (no controller configured there).
 - Frame stalls / music stutter on the Switch: collect the `perf:` lines in a run, then decide
   between GC thresholds, allocation hot spots or something else.
-- Save + Quit / CONTINUE across launches on the Switch build; `continue.sav` read by FTL 1.6.14 PC.
-- Mods from `sdmc:/switch/wormhole/mods/`; docked mode; sleep/wake; second launch.
+- Save + Quit / CONTINUE across launches: verified on the desktop build (`save_quit.txt` then
+  `continue_run.txt`, 2026-10-21); still to be seen on the Switch. `continue.sav` read by FTL
+  1.6.14 PC: not tried.
+- Mods: the loading path (`ProjectWormhole/mods/order.txt`, directory and `.ftl` zip, plain
+  append and `mod:findName`/`mod:setValue`) is covered by `ModLoadingTest` in `:engine:test`;
+  a real mod on the Switch is not tried yet. Docked mode; sleep/wake; second launch: Switch only.
 - No-audio start: when `alcOpenDevice` fails the engine dies in `RealSoundManager` (upstream's
   `OpenALStreamPlayer(-1)` throws). Seen on the desktop when WSLg's PulseAudio was briefly
   unavailable (ALSA "cannot find card '0'"); a replay that logs `Sound initialisation failure`

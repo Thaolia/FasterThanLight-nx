@@ -5,6 +5,7 @@ import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 
 /*JNI
+#include <cstring>
 #include "java/nio/Buffer.h"
 */
 
@@ -28,6 +29,16 @@ public final class NativeBuffers {
     public static long address(FloatBuffer buffer) {
         return buffer == null ? 0L : addressFloats(buffer);
     }
+
+    /** Appends count floats from src at dst's position and advances it (BulkRenderer.FloatWriter). */
+    public static void putFloats(ByteBuffer dst, float[] src, int count) {
+        putFloats0(dst, src, count);
+        dst.position(dst.position() + count * 4);
+    }
+
+    private static native void putFloats0(ByteBuffer dst, float[] src, int count); /*
+        memcpy((char *) dst + ((java_nio_Buffer *) dst_object)->F_position, src, (size_t) count * sizeof(jfloat));
+    */
 
     private static native long addressBytes(ByteBuffer buffer); /*
         return (jlong) (buffer + ((java_nio_Buffer *) buffer_object)->F_position);

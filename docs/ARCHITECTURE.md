@@ -119,6 +119,9 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
 - `SwitchPlatform`: data under `sdmc:/switch/wormhole` (desktop: `./sdmc/switch/wormhole`), touch UI
   on, save transfer through the fixed `continue.sav` next to the data.
 - `NativeLogSink`: engine `Log` → `SwitchNative.log` (stdout / nxlink + `log.txt`).
+- `NativeFloatWriter`: `BulkRenderer.floatWriter` installed by the launcher; `NativeBuffers.putFloats`
+  copies an image's 48 vertex floats into the direct buffer with one `memcpy` instead of 48
+  transpiled `ByteBuffer.putFloat` calls (the hottest render-path item in the desktop profile).
 - `NativePngImageData`: the `ImageDataFactory` provider installed by the launcher; decodes PNGs
   with stb_image (`third_party/stb`, PNG only) through inline natives and writes the
   power-of-two-padded, alpha-premultiplied, edge-replicated RGBA buffer in one native pass.

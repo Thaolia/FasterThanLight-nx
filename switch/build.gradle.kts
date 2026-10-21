@@ -119,6 +119,25 @@ val shrink by tasks.registering(JavaExec::class) {
 // run save / the debug console). Resetting the depth on push and pop closes that class of leak.
 fun patchClearwingRuntime(srcDir: File) {
     patchFile(File(srcDir, "Clearwing.cpp"), listOf(
+        // String literal pool: a lock-free per-thread cache in front of the mutex + tryFinally (setjmp)
+        // lookup. Generated code evaluates createStringLiteral on every use of a literal, Kotlin's
+        // parameter null checks included, and the pool lookup was 8 % of the game's CPU time.
+        "#include \"Clearwing.h\"\n\n#include \"java/lang/String.h\"\n" to
+            "#include \"Clearwing.h\"\n\n#include <unordered_map>\n#include \"java/lang/String.h\"\n",
+        "jstring createStringLiteral(jcontext ctx, StringLiteral literal) {\n" +
+        "    static std::map<const char *, jstring> pool;\n" +
+        "    static std::mutex lock;\n" +
+        "    jstring value{};\n" to
+            "jstring createStringLiteral(jcontext ctx, StringLiteral literal) {\n" +
+            "    static std::map<const char *, jstring> pool;\n" +
+            "    static std::mutex lock;\n" +
+            "    // Wormhole NX: literals are eternal, so a per-thread cache keyed by the literal's address needs no lock.\n" +
+            "    thread_local std::unordered_map<const char *, jstring> cache;\n" +
+            "    if (auto cached = cache.find(literal.string); cached != cache.end())\n" +
+            "        return cached->second;\n" +
+            "    jstring value{};\n",
+        "        pool[literal.string] = value;\n    });\n    return value;\n}" to
+            "        pool[literal.string] = value;\n    });\n    cache[literal.string] = value;\n    return value;\n}",
         "assert(obj->vtable > 10 && obj->gcMark <= GC_MARK_COLLECTED);" to
             "assert(obj->vtable > 10 && obj->gcMark <= GC_MARK_END);",
         "if (cls != clazz && cls->access & 0x0200) { // ACC_INTERFACE" to

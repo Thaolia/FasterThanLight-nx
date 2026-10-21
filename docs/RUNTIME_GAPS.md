@@ -73,6 +73,11 @@ sync with what it prints.
 - `assertm(cond, msg)` is `assert((cond) || msg)`: the string literal is always true, so none of
   the runtime's `assertm` checks ever fire, in any build. Do not rely on them to catch frame or
   exception-stack misuse; the only live assertions are the plain `assert` ones.
+- `createStringLiteral` interns literals in a `std::map` behind a mutex and a `tryFinally`
+  (setjmp) on every call, and generated code calls it on every evaluation of a literal, Kotlin's
+  `checkNotNullParameter("name")` on nearly every public method included: 8 % of the game's
+  CPU in the desktop profile. The runtime patch adds a lock-free `thread_local` cache keyed by
+  the literal's address in front of the pool (literals are eternal, so cached pointers are safe).
 - `pushStackFrame` / `popStackFrame` only `assertm` that a frame's `exceptionFrameDepth` is 0; a
   stale exception frame therefore survives into the next method that reuses the same
   `ctx->frames[]` slot, with a `jmp_buf` pointing into a dead C++ frame. `:switch:transpile` makes

@@ -19,7 +19,7 @@ Version française : [README.fr.md](README.fr.md).
 | 2. Engine extracted into a pure-JVM `engine/` module | done |
 | 3. Runtime gaps (`java.nio.file`, `RandomAccessFile`, SAX parser...) + full transpile on desktop | done: scripted desktop run reaches the hangar, starts a run and fights a pirate (see docs/TESTPLAN.md) |
 | 4. Switch platform layer (EGL/GL, OpenAL, touch + controller cursor, swkbd, romfs) | **runs on a real Switch 1 (Atmosphère, application mode): menu at 60 fps, hangar and combat playable, controller cursor confirmed; the minute-long post-GC stalls are gone since the game-thread sweep (user report), in-flight frame rate (20 to 25 fps) and effect-heavy screens still to optimise with the `perf:` line in `log.txt`** |
-| 5. Full playability, mods, `continue.sav` export/import | pending |
+| 5. Full playability, mods, `continue.sav` export/import | Save + Quit / CONTINUE verified on the desktop build; mod loading (`order.txt`, `.ftl`) covered by a JVM test; Switch run-through, docked mode, sleep/wake and a `continue.sav` read by FTL PC still to be checked |
 
 ## How it works
 
@@ -73,7 +73,11 @@ Android SDK); its README is in [docs/ANDROID_README.md](docs/ANDROID_README.md).
 
 Launch the NRO in **application mode** (title override: hold R while starting a game) — the
 album/applet mode does not give homebrew enough memory for the engine. Copy `ftl.dat` to
-`sdmc:/switch/wormhole/ftl.dat`. Saves, mods and logs live under `sdmc:/switch/wormhole/`.
+`sdmc:/switch/wormhole/ftl.dat`. Saves, mods and logs live under `sdmc:/switch/wormhole/`:
+`log.txt`, `ProjectWormhole/` (profile, `run-save.xml`, the vanilla-format `continue.sav` written
+at every Save + Quit and sector jump) and `ProjectWormhole/mods/`. Mods are Slipstream `.ftl`
+files (or unpacked directories) placed there and listed one per line in
+`ProjectWormhole/mods/order.txt`; without that file no mod is loaded.
 
 Controls: touch as on Android (tap, long press = right click, two fingers = wheel); left stick
 moves a cursor drawn with FTL's own pointer, A = left click, B = right click, X = space (pause),
