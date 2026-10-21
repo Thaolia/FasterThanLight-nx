@@ -3,6 +3,7 @@ package xyz.znix.xftl.rendering
 import org.lwjgl.opengl.GL30
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.FloatBuffer
 import kotlin.math.max
 
 abstract class BulkRenderer : AutoCloseable {
@@ -15,9 +16,10 @@ abstract class BulkRenderer : AutoCloseable {
     protected var numVerts = 0
 
     private var indicesAreQuads = false
-    private val transformMatData = generateBuffer(4 * 9).asFloatBuffer()
-    private var transformSizeX = -1
-    private var transformSizeY = -1
+
+    // Streaming ring in the VBO (see streamVertexData).
+    private var ringSize = 0
+    private var ringOffset = 0
 
     override fun close() {
         if (vao != 0) {
@@ -31,7 +33,29 @@ abstract class BulkRenderer : AutoCloseable {
         if (vbo != 0) {
             GL30.glDeleteBuffers(vbo)
             vbo = 0
+            ringSize = 0
+            ringOffset = 0
         }
+    }
+
+    /**
+     * Uploads the flipped [data] into the VBO (which must be bound to
+     * GL_ARRAY_BUFFER) at the next free offset of a streaming ring, and
+     * returns that byte offset for the draw call's first vertex. The ring is
+     * orphaned with a fresh glBufferData only when it wraps, instead of
+     * allocating new storage for every flush.
+     */
+    protected fun streamVertexData(): Int {
+        val bytes = data.remaining()
+        if (ringSize == 0 || ringOffset + bytes > ringSize) {
+            ringSize = max(RING_MIN_BYTES, max(ringSize, bytes * 2))
+            GL30.glBufferData(GL30.GL_ARRAY_BUFFER, ringSize.toLong(), GL30.GL_STREAM_DRAW)
+            ringOffset = 0
+        }
+        GL30.glBufferSubData(GL30.GL_ARRAY_BUFFER, ringOffset.toLong(), data)
+        val offset = ringOffset
+        ringOffset += bytes
+        return offset
     }
 
     protected fun getOrCreateVBO(): Int {
@@ -58,40 +82,48 @@ abstract class BulkRenderer : AutoCloseable {
         return vao
     }
 
-    protected fun updateTransformMatrix(uniformLocation: Int) {
+    /**
+     * The pixel-to-NDC uniform's state for one shader programme. The
+     * uniform lives in the programme, so every renderer instance sharing a
+     * programme shares one of these (held by the subclass's companion) and
+     * the upload only happens when the screen size changes.
+     */
+    class ScreenTransform {
+        val floats: FloatBuffer = directBuffer(4 * 9).asFloatBuffer()
+        var uploadedX = -1
+        var uploadedY = -1
+    }
+
+    protected fun updateTransformMatrix(uniformLocation: Int, screen: ScreenTransform) {
         // We have to transform from pixel-space to NDC (normalised
         // device coordinates), which go from -1 to 1 in both x and y.
         // Also note that positive is up, instead of down, so we have
         // to flip that around.
 
         val size = ShaderProgramme.SHADER_SCREEN_SIZE
-
-        // The matrix only depends on the screen size: rebuild it when
-        // that changes rather than on every flush (hundreds per frame).
-        if (size.x == transformSizeX && size.y == transformSizeY) {
-            GL30.glUniformMatrix3fv(uniformLocation, false, transformMatData)
+        if (size.x == screen.uploadedX && size.y == screen.uploadedY)
             return
-        }
-        transformSizeX = size.x
-        transformSizeY = size.y
+        screen.uploadedX = size.x
+        screen.uploadedY = size.y
 
-        transformMatData.clear()
+        val m = screen.floats
+        m.clear()
 
-        transformMatData.put(2f / size.x)
-        transformMatData.put(0f)
-        transformMatData.put(0f)
+        m.put(2f / size.x)
+        m.put(0f)
+        m.put(0f)
 
-        transformMatData.put(0f)
-        transformMatData.put(-2f / size.y)
-        transformMatData.put(0f)
+        m.put(0f)
+        m.put(-2f / size.y)
+        m.put(0f)
 
         // Transform column, 1 is multiplied into this in the shader.
-        transformMatData.put(-1f)
-        transformMatData.put(1f)
-        transformMatData.put(0f)
+        m.put(-1f)
+        m.put(1f)
+        m.put(0f)
 
-        transformMatData.flip()
-        GL30.glUniformMatrix3fv(uniformLocation, false, transformMatData)
+        m.flip()
+        GL30.glUniformMatrix3fv(uniformLocation, false, m)
     }
 
     /**
@@ -162,9 +194,19 @@ abstract class BulkRenderer : AutoCloseable {
         return newData
     }
 
-    protected fun generateBuffer(size: Int): ByteBuffer {
-        return ByteBuffer.allocateDirect(size).apply {
-            order(ByteOrder.nativeOrder())
+    protected fun generateBuffer(size: Int): ByteBuffer = directBuffer(size)
+
+    /**
+     * Writes [count] floats from [values] at [dst]'s position and advances
+     * it, through [floatWriter] when installed (see [putFloats]).
+     */
+    protected fun writeFloats(dst: ByteBuffer, values: FloatArray, count: Int) {
+        val writer = floatWriter
+        if (writer != null) {
+            writer.put(dst, values, count)
+        } else {
+            for (i in 0 until count)
+                dst.putFloat(values[i])
         }
     }
 
@@ -195,5 +237,13 @@ abstract class BulkRenderer : AutoCloseable {
     companion object {
         @JvmStatic
         var floatWriter: FloatWriter? = null
+
+        private const val RING_MIN_BYTES = 256 * 1024
+
+        fun directBuffer(size: Int): ByteBuffer {
+            return ByteBuffer.allocateDirect(size).apply {
+                order(ByteOrder.nativeOrder())
+            }
+        }
     }
 }

@@ -130,6 +130,12 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
 - `org.lwjgl.*` stand-ins: `GL11/GL12/GL20/GL30`, `AL10/AL11/ALC10`, `BufferUtils`, `MemoryUtil`,
   `GLFW` constants, `Platform` — inline Clearwing natives over glad / openal-soft;
   `NativeBuffers.address()` gives LWJGL's "address + position" pointer and keeps null buffers safe.
+  The GL shims keep binding caches for the 2D texture, the current programme, the VAO and
+  `GL_ARRAY_BUFFER`: rebinding the current object is skipped and a bind of 0 is not forwarded
+  (lazy unbind; nothing in the engine draws or uploads with "nothing bound", the next real bind
+  restores the state), deletes clear the cache. The element buffer binding is VAO state and is
+  never cached. `glBufferSubData` and the data-less `glBufferData(size)` feed the renderers'
+  vertex ring. The Android shim in `app/` mirrors the two new entry points.
 - `org.slf4j` two-class stand-in for Slipstream's logging (API only in `engine`).
 - `SwitchNative.cpp`: Switch = EGL over `nwindowGetDefault()`, core 4.3 → 3.3, depth 24 / stencil 8,
   `gladLoadGL()`, `padUpdate` + `hidGetTouchScreenStates`, sticks, `appletMainLoop`; desktop = SDL2

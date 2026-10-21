@@ -60,6 +60,13 @@ sync with what it prints.
 - Verified on the JVM by `tests/engine/kotlin/xyz/znix/xftl/KXmlBridgeTest.kt`: the five main
   vanilla data files serialize identically through JAXP and through the bridge.
 
+- RegExodus (the runtime's `java.util.regex`) rejects Java's POSIX classes such as `\\p{Digit}`
+  (`PatternSyntaxException: unknown class: {Digit}`). kotlin-stdlib's `toFloatOrNull()` /
+  `toDoubleOrNull()` build such a pattern (`ScreenFloatValueRegEx`) on their first call, so any
+  use anywhere in the process fails at that moment; the engine uses `String.parseFloatOrNull()`
+  (`Utils.kt`) instead and `RuntimeGapLintTest` fails the JVM tests if the stdlib versions come
+  back. Engine regexes were audited: none use `\\p{...}`.
+
 ## Observed runtime behaviour
 
 - `Clearwing.cpp` v3.1.3 `registerClass` skips the class itself when filling the interface

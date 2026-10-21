@@ -57,6 +57,20 @@ fun Element.mapChildrenText(childName: String): List<String> {
     }
 }
 
+/**
+ * [String.toFloatOrNull] without the regex: kotlin-stdlib screens the text with a
+ * `\\p{Digit}` pattern that the Clearwing runtime's RegExodus cannot compile, and that
+ * check runs on the first call in the whole process (Switch port). Float.parseFloat
+ * raises NumberFormatException on bad input, which is all the screening is for.
+ */
+fun String.parseFloatOrNull(): Float? {
+    return try {
+        toFloat()
+    } catch (e: NumberFormatException) {
+        null
+    }
+}
+
 fun Float.lerp(other: Float, proportion: Float): Float {
     val diff = other - this
     return this + diff * proportion.coerceAtLeast(0f).coerceAtMost(1f)

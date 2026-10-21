@@ -7,10 +7,16 @@ class BulkColourRenderer(val drawType: Int) : BulkRenderer() {
         getShader() // Make sure attribute locations are set up
 
         glBindVertexArray(getOrCreateVAO())
+        glBindBuffer(GL_ARRAY_BUFFER, getOrCreateVBO())
 
+        // Packed as position then colour; recorded in the VAO once (see BulkImageRenderer).
+        val stride = 4 * (2 + 4)
         glEnableVertexAttribArray(posAttrib)
+        glVertexAttribPointer(posAttrib, 2, GL_FLOAT, false, stride, 0)
         glEnableVertexAttribArray(colourAttrib)
+        glVertexAttribPointer(colourAttrib, 4, GL_FLOAT, false, stride, 2 * 4)
 
+        glBindBuffer(GL_ARRAY_BUFFER, 0)
         glBindVertexArray(0)
     }
 
@@ -56,15 +62,10 @@ class BulkColourRenderer(val drawType: Int) : BulkRenderer() {
         data.flip()
         glBufferData(GL_ARRAY_BUFFER, data, GL_STREAM_DRAW)
 
-        // Packed as position then colour
-        val stride = 4 * (2 + 4)
-        glVertexAttribPointer(posAttrib, 2, GL_FLOAT, false, stride, 0)
-        glVertexAttribPointer(colourAttrib, 4, GL_FLOAT, false, stride, 2 * 4)
-
         glUseProgram(shader.handle)
 
         // Set the transform uniform
-        updateTransformMatrix(posTransformLoc)
+        updateTransformMatrix(posTransformLoc, screenTransform)
 
         if (drawType == GL_QUADS) {
             // Quads isn't supported in OpenGL core, so build
@@ -101,6 +102,8 @@ class BulkColourRenderer(val drawType: Int) : BulkRenderer() {
         private var colourAttrib = 0
         private var posTransformLoc = 0
 
+        private val screenTransform = ScreenTransform()
+
         private fun getShader(): ShaderProgramme {
             var s = shader
             if (s == null) {
@@ -108,6 +111,8 @@ class BulkColourRenderer(val drawType: Int) : BulkRenderer() {
                 posAttrib = s.getAttributeLocation("pos")
                 colourAttrib = s.getAttributeLocation("colour")
                 posTransformLoc = s.getUniformLocation("posTransform")
+                screenTransform.uploadedX = -1
+                screenTransform.uploadedY = -1
                 shader = s
             }
             return s

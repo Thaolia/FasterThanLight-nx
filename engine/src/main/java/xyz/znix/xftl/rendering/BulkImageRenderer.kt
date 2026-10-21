@@ -14,18 +14,28 @@ import xyz.znix.xftl.f
 class BulkImageRenderer : BulkRenderer() {
     var imageFiltering: Int = Image.DEFAULT_TEXTURE_FILTERING
 
-    private val transformMatData = generateBuffer(4 * 9).asFloatBuffer()
+    // The UV transform of the image being flushed, written in one batch.
+    private val uvMatBytes = generateBuffer(4 * 9)
+    private val uvMatFloats = uvMatBytes.asFloatBuffer()
+    private val uvMat = FloatArray(9)
 
     init {
         getShader() // Make sure attribute locations are set up
 
         glBindVertexArray(getOrCreateVAO())
+        glBindBuffer(GL_ARRAY_BUFFER, getOrCreateVBO())
 
-        // Packed as position then UV
+        // Packed as position then UV then colour. The VAO records the
+        // pointers (and the VBO they refer to), so flush() need not repeat
+        // them: the buffer's storage may change, its name never does.
         glEnableVertexAttribArray(posAttrib)
+        glVertexAttribPointer(posAttrib, 2, GL_FLOAT, false, 32, 0)
         glEnableVertexAttribArray(uvAttrib)
+        glVertexAttribPointer(uvAttrib, 2, GL_FLOAT, false, 32, 8)
         glEnableVertexAttribArray(colourAttrib)
+        glVertexAttribPointer(colourAttrib, 4, GL_FLOAT, false, 32, 16)
 
+        glBindBuffer(GL_ARRAY_BUFFER, 0)
         glBindVertexArray(0)
     }
 
@@ -130,19 +140,15 @@ class BulkImageRenderer : BulkRenderer() {
 
         glBindBuffer(GL_ARRAY_BUFFER, getOrCreateVBO())
         data.flip()
-        glBufferData(GL_ARRAY_BUFFER, data, GL_STREAM_DRAW)
-
-        glVertexAttribPointer(posAttrib, 2, GL_FLOAT, false, 32, 0)
-        glVertexAttribPointer(uvAttrib, 2, GL_FLOAT, false, 32, 8)
-        glVertexAttribPointer(colourAttrib, 4, GL_FLOAT, false, 32, 16)
+        val firstVertex = streamVertexData() / 32
 
         glUseProgram(shader.handle)
 
         // Set the transform uniforms
-        updateTransformMatrix(posTransformLoc)
+        updateTransformMatrix(posTransformLoc, screenTransform)
         updateUvTransformMatrix(image)
 
-        glDrawArrays(GL_TRIANGLES, 0, numVerts)
+        glDrawArrays(GL_TRIANGLES, firstVertex, numVerts)
 
         // Cleanup
         glUseProgram(0)
@@ -158,24 +164,26 @@ class BulkImageRenderer : BulkRenderer() {
 
     private fun updateUvTransformMatrix(image: Image) {
         // UVs are 0-1 in both axes.
+        val m = uvMat
+        val w = image.texture.rawTextureWidth
+        val h = image.texture.rawTextureHeight
+        m[0] = 1f / w
+        m[1] = 0f
+        m[2] = 0f
 
-        transformMatData.clear()
-
-        transformMatData.put(1f / image.texture.rawTextureWidth)
-        transformMatData.put(0f)
-        transformMatData.put(0f)
-
-        transformMatData.put(0f)
-        transformMatData.put(1f / image.texture.rawTextureHeight)
-        transformMatData.put(0f)
+        m[3] = 0f
+        m[4] = 1f / h
+        m[5] = 0f
 
         // Transform column, 1 is multiplied into this in the shader.
-        transformMatData.put(image.textureOffsetX.f / image.texture.rawTextureWidth)
-        transformMatData.put(image.textureOffsetY.f / image.texture.rawTextureHeight)
-        transformMatData.put(0f)
+        m[6] = image.textureOffsetX.f / w
+        m[7] = image.textureOffsetY.f / h
+        m[8] = 0f
 
-        transformMatData.flip()
-        glUniformMatrix3fv(uvTransformLoc, false, transformMatData)
+        uvMatBytes.clear()
+        writeFloats(uvMatBytes, m, 9)
+        uvMatFloats.clear()
+        glUniformMatrix3fv(uvTransformLoc, false, uvMatFloats)
     }
 
     companion object {
@@ -186,6 +194,7 @@ class BulkImageRenderer : BulkRenderer() {
         private var colourAttrib = 0
         private var posTransformLoc = 0
         private var uvTransformLoc = 0
+        private val screenTransform = ScreenTransform()
 
         private fun getShader(): ShaderProgramme {
             var s = shader
@@ -196,6 +205,8 @@ class BulkImageRenderer : BulkRenderer() {
                 colourAttrib = s.getAttributeLocation("filterColour")
                 posTransformLoc = s.getUniformLocation("posTransform")
                 uvTransformLoc = s.getUniformLocation("uvTransform")
+                screenTransform.uploadedX = -1
+                screenTransform.uploadedY = -1
                 shader = s
             }
             return s

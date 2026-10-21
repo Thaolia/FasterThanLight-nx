@@ -101,12 +101,33 @@ public class GL11 {
         return (jint) id;
     */
 
-    public static native void glDeleteTextures(int id); /*
+    public static void glDeleteTextures(int id) {
+        if (id == boundTexture2D) {
+            boundTexture2D = 0; // deleting the bound texture unbinds it
+        }
+        glDeleteTextures0(id);
+    }
+
+    private static native void glDeleteTextures0(int id); /*
         GLuint texture = (GLuint) id;
         glDeleteTextures(1, &texture);
     */
 
-    public static native void glBindTexture(int target, int id); /*
+    // GL_TEXTURE_2D binding cache: a bind of the already-bound texture or a bind of 0 is not
+    // sent to the driver (nothing in the engine depends on "no texture" being bound).
+    private static int boundTexture2D = 0;
+
+    public static void glBindTexture(int target, int id) {
+        if (target == GL_TEXTURE_2D) {
+            if (id == 0 || id == boundTexture2D) {
+                return;
+            }
+            boundTexture2D = id;
+        }
+        glBindTexture0(target, id);
+    }
+
+    private static native void glBindTexture0(int target, int id); /*
         glBindTexture(target, (GLuint) id);
     */
 

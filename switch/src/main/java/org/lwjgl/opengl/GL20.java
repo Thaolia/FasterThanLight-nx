@@ -77,7 +77,14 @@ public class GL20 extends GL15 {
         return (jobject) stringFromNative(ctx, buffer.data());
     */
 
-    public static native void glDeleteProgram(int program); /*
+    public static void glDeleteProgram(int program) {
+        if (program == boundProgram) {
+            boundProgram = 0;
+        }
+        glDeleteProgram0(program);
+    }
+
+    private static native void glDeleteProgram0(int program); /*
         glDeleteProgram((GLuint) program);
     */
 
@@ -97,7 +104,19 @@ public class GL20 extends GL15 {
         return (jint) glGetAttribLocation((GLuint) program, name);
     */
 
-    public static native void glUseProgram(int program); /*
+    // Current programme cache: binding the current one again or binding 0 is skipped (the
+    // engine always binds the programme it draws with).
+    private static int boundProgram = 0;
+
+    public static void glUseProgram(int program) {
+        if (program == 0 || program == boundProgram) {
+            return;
+        }
+        boundProgram = program;
+        glUseProgram0(program);
+    }
+
+    private static native void glUseProgram0(int program); /*
         glUseProgram((GLuint) program);
     */
 

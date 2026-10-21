@@ -37,6 +37,8 @@ class Texture(
             // rotated (but not scaled) drones.
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, filtering)
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, filtering)
+            // Upstream never recorded the setting, so both calls ran on every bind.
+            currentFiltering = filtering
         }
     }
 

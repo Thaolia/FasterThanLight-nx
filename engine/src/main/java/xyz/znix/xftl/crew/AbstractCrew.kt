@@ -1787,7 +1787,7 @@ abstract class AbstractCrew(
         // Combat stuff
         val combat = elem.getChild("combat")
         if (currentAction.isAttackAction) {
-            attackTimer = combat.getAttributeValue("attackTimer")?.toFloatOrNull()
+            attackTimer = combat.getAttributeValue("attackTimer")?.parseFloatOrNull()
             attackDuration = SaveUtil.getAttrFloat(combat, "attackDuration")
             damageTime = SaveUtil.getAttrFloat(combat, "damageTimer")
             SaveUtil.getAttrRef(combat, "enemy", refs, AbstractCrew::class.java) { enemyToAttack = it }

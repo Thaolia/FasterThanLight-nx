@@ -37,9 +37,10 @@ Facts the scripts rely on (1280x720 logical coordinates):
 - Pause menu (Escape, `key 256`) buttons, column at x = 485: CONTINUE 242, MAIN MENU 293,
   HANGAR 330, RESTART 367, OPTIONS 404, CONTROLS 441, SAVE+QUIT 478, EXPORT SAVE 515,
   IMPORT SAVE 552 (`frame_pause` in the session scratchpad, layout `assets/ui/escape_menu.xml`).
-- Pixel comparisons: the hangar frame of `menu_hangar.txt` is identical across builds and runs
-  (`compare -metric AE`), but one run in five showed ~3200 sub-1 %-intensity differences in the
-  top-left 461x122 region; rerun before blaming a change.
+- Pixel comparisons: the hangar frame of `menu_hangar.txt` has exactly two states across builds
+  and runs (`compare -metric AE`): identical, or ~3228 sub-1 %-intensity differences in the
+  top-left 461x122 region (a blink or animation phase). A new build is fine when its frame
+  matches either of the two reference frames; rerun before blaming a change.
 - Controller cursor: starts at (640, 360), moves at up to 900 px/s (`SwitchInput.CURSOR_SPEED`)
   scaled by the stick deflection beyond the 0.2 dead zone; `stick -0.5 0.5` for 600 ms lands near
   (400, 120). The pointer is drawn only after pad input and hidden by the next touch.
@@ -148,12 +149,15 @@ addresses: symbolize with `perf script -F ip,dso`, the `MMAP2` event of the bina
 | ~5.5 % | jorbis Vorbis decoding of the music, on the game thread (`OpenALStreamPlayer.update`) |
 | 3.6 % | `isInstance` (casts, `instanceof`, catch matching) |
 
-Done since (commit after this note): the lock-free per-thread literal cache and the one-`memcpy`
-image push (`BulkRenderer.floatWriter`, `NativeFloatWriter`), plus the screen matrix rebuilt only
-when the size changes. Desktop Release in flight: `render` 10 to 14 ms vs 8 to 15 ms before
-(x86 is dominated by llvmpipe, so inconclusive there); hangar frame pixel-identical. The Switch
-numbers are the real measure. Left: music decoding with stb_vorbis natively or on another
-thread; fewer allocations in flight (200 k per 5 s).
+Done since: the lock-free per-thread literal cache and the one-`memcpy` image push
+(`BulkRenderer.floatWriter`, `NativeFloatWriter`); on the Switch (seventh run) `render` went
+from 37 to 48 ms down to 35 to 38 ms per frame, 18 to 20 fps. Then the GL call diet
+(`docs/PORTING_NOTES.md`: texture filter cache fixed, attribute pointers recorded once, UV
+matrix in one write, screen transform uploaded once per programme, vertex ring with
+`glBufferSubData`, binding caches in the shims): desktop Release in flight `render` 6.9 to
+8.4 ms against 10 to 14 ms before, every scenario unchanged, hangar frame in one of its two
+reference states. Left: music decoding with stb_vorbis natively or on another thread; fewer
+allocations in flight (200 k per 5 s); the Switch measurement of the GL diet.
 
 ## Desktop Release A/B: Clearwing value checks on vs off (2026-10-21)
 
@@ -187,7 +191,7 @@ the remaining load time is not image decoding.
 - Mods: the loading path (`ProjectWormhole/mods/order.txt`, directory and `.ftl` zip, plain
   append and `mod:findName`/`mod:setValue`) is covered by `ModLoadingTest` in `:engine:test`;
   a real mod on the Switch is not tried yet. Docked mode; sleep/wake; second launch: Switch only.
-- No-audio start: when `alcOpenDevice` fails the engine dies in `RealSoundManager` (upstream's
-  `OpenALStreamPlayer(-1)` throws). Seen on the desktop when WSLg's PulseAudio was briefly
-  unavailable (ALSA "cannot find card '0'"); a replay that logs `Sound initialisation failure`
-  tested nothing, rerun it. Decide later whether the Switch build should survive without sound.
+- No-audio start: `OpenALStreamPlayer` is silent on source `-1`, so a failed `alcOpenDevice`
+  (seen on the desktop when WSLg's PulseAudio was briefly away) only logs `Sound initialisation
+  failure` and the game runs without sound; `ALSOFT_DRIVERS=nonexistent` forces that path for a
+  replay. Not yet exercised on the Switch.

@@ -40,6 +40,15 @@ public class GL30 extends GL20 {
         GLES30.glBufferData(target, data == null ? 0 : data.remaining(), b, usage);
     }
 
+    /** glBufferData with no data: (re)allocates size bytes of storage (orphaning). */
+    public static void glBufferData(int target, long size, int usage) {
+        GLES30.glBufferData(target, (int) size, null, usage);
+    }
+
+    public static void glBufferSubData(int target, long offset, ByteBuffer data) {
+        GLES30.glBufferSubData(target, (int) offset, data.remaining(), data);
+    }
+
     // ---- vertex attributes ----
     public static void glEnableVertexAttribArray(int index) { GLES30.glEnableVertexAttribArray(index); }
 

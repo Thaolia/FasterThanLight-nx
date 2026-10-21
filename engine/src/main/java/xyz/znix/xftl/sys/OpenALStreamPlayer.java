@@ -28,6 +28,9 @@ public class OpenALStreamPlayer {
      * The number of buffers to maintain
      */
     public static final int BUFFER_COUNT = 3;
+
+    /** True when there is no OpenAL device: every method is then a no-op (see the constructor). */
+    private final boolean silent;
     /**
      * The size of the sections to stream from the stream
      */
@@ -96,14 +99,16 @@ public class OpenALStreamPlayer {
      * @param source The source on which we'll play the audio
      */
     public OpenALStreamPlayer(int source) {
-        if (source == -1) {
-            throw new IllegalArgumentException("Invalid OpenAL source: " + source);
-        }
-
+        // No OpenAL device (SoundStore.soundWorks is false): keep the track bookkeeping so the
+        // SoundManager's transitions still work, but never touch OpenAL. Upstream threw here,
+        // which killed the game at start-up whenever the audio device could not be opened.
+        silent = source == -1;
         this.source = source;
 
         bufferNames = BufferUtils.createIntBuffer(BUFFER_COUNT);
-        AL10.alGenBuffers(bufferNames);
+        if (!silent) {
+            AL10.alGenBuffers(bufferNames);
+        }
     }
 
     /**
@@ -133,6 +138,11 @@ public class OpenALStreamPlayer {
         audio = Objects.requireNonNull(file);
         positionOffset = 0;
 
+        if (silent) {
+            done = false; // "playing" forever, so the manager does not restart tracks every frame
+            return;
+        }
+
         AL10.alSourceStop(source);
         removeBuffers();
 
@@ -140,8 +150,10 @@ public class OpenALStreamPlayer {
     }
 
     public void stop() {
-        AL10.alSourceStop(source);
-        removeBuffers();
+        if (!silent) {
+            AL10.alSourceStop(source);
+            removeBuffers();
+        }
         done = true;
     }
 
@@ -168,6 +180,9 @@ public class OpenALStreamPlayer {
     }
 
     private void applyAudioSettings() {
+        if (silent) {
+            return;
+        }
         AL10.alSourcef(source, AL10.AL_PITCH, pitch);
         AL10.alSourcef(source, AL10.AL_GAIN, volume * masterVolume);
     }
@@ -209,7 +224,7 @@ public class OpenALStreamPlayer {
      * Most of the time this should be reasonably quick
      */
     public void update(float deltaTime) {
-        if (done) {
+        if (done || silent) {
             return;
         }
 
@@ -334,6 +349,9 @@ public class OpenALStreamPlayer {
      * @return True if the setting of the position was successful
      */
     public boolean setPosition(float position) {
+        if (silent) {
+            return true;
+        }
         if (audio.time_seek(position) != 0) {
             return false;
         }
@@ -381,6 +399,9 @@ public class OpenALStreamPlayer {
      * @return The current position in seconds.
      */
     public float getPosition() {
+        if (silent) {
+            return positionOffset;
+        }
         return positionOffset + AL10.alGetSourcef(source, AL11.AL_SEC_OFFSET);
     }
 
@@ -397,6 +418,13 @@ public class OpenALStreamPlayer {
      * This player cannot be used again after this call.
      */
     public void close() throws IOException {
+        if (silent) {
+            if (audio != null) {
+                audio.close();
+            }
+            return;
+        }
+
         // First un-queue the buffers, otherwise we can't delete them.
         AL10.alSourceStop(source);
         removeBuffers();

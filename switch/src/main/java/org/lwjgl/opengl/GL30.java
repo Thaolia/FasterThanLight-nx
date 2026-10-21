@@ -26,7 +26,14 @@ public class GL30 extends GL20 {
         return (jint) id;
     */
 
-    public static native void glDeleteBuffers(int id); /*
+    public static void glDeleteBuffers(int id) {
+        if (id == boundArrayBuffer) {
+            boundArrayBuffer = 0;
+        }
+        glDeleteBuffers0(id);
+    }
+
+    private static native void glDeleteBuffers0(int id); /*
         GLuint buffer = (GLuint) id;
         glDeleteBuffers(1, &buffer);
     */
@@ -37,17 +44,64 @@ public class GL30 extends GL20 {
         return (jint) id;
     */
 
-    public static native void glDeleteVertexArrays(int id); /*
+    public static void glDeleteVertexArrays(int id) {
+        if (id == boundVertexArray) {
+            boundVertexArray = 0;
+        }
+        glDeleteVertexArrays0(id);
+    }
+
+    private static native void glDeleteVertexArrays0(int id); /*
         GLuint array = (GLuint) id;
         glDeleteVertexArrays(1, &array);
     */
 
-    public static native void glBindBuffer(int target, int id); /*
+    // Binding caches with lazy unbinds: GL_ARRAY_BUFFER (not VAO state) and the VAO itself.
+    // Rebinding the current object or binding 0 is skipped; other buffer targets (the element
+    // buffer is VAO state) always go through. Deletes clear the cache like GL does.
+    private static int boundArrayBuffer = 0;
+    private static int boundVertexArray = 0;
+
+    public static void glBindBuffer(int target, int id) {
+        if (target == 0x8892 /* GL_ARRAY_BUFFER */) {
+            if (id == 0 || id == boundArrayBuffer) {
+                return;
+            }
+            boundArrayBuffer = id;
+        }
+        glBindBuffer0(target, id);
+    }
+
+    private static native void glBindBuffer0(int target, int id); /*
         glBindBuffer(target, (GLuint) id);
     */
 
-    public static native void glBindVertexArray(int id); /*
+    public static void glBindVertexArray(int id) {
+        if (id == 0 || id == boundVertexArray) {
+            return;
+        }
+        boundVertexArray = id;
+        glBindVertexArray0(id);
+    }
+
+    private static native void glBindVertexArray0(int id); /*
         glBindVertexArray((GLuint) id);
+    */
+
+    /** glBufferData with no data: (re)allocates size bytes of storage (orphaning). */
+    public static void glBufferData(int target, long size, int usage) {
+        glBufferData0(target, size, 0L, usage);
+    }
+
+    public static void glBufferSubData(int target, long offset, ByteBuffer data) {
+        glBufferSubData0(target, offset, data.remaining(), NativeBuffers.address(data));
+    }
+
+    private static native void glBufferSubData0(int target, long offset, long size, long data); /*
+        wormholeGlBufferBytes += size;
+        auto start = std::chrono::steady_clock::now();
+        glBufferSubData(target, (GLintptr) offset, (GLsizeiptr) size, (const void *) (intptr_t) data);
+        wormholeGlNanos += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();
     */
 
     public static void glBufferData(int target, ByteBuffer data, int usage) {
