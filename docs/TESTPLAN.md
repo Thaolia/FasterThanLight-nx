@@ -27,6 +27,12 @@ Facts the scripts rely on (1280x720 logical coordinates):
   NEW GAME to (1095, 367), so the same click resumes the old run instead. Delete
   `sdmc/switch/wormhole/ProjectWormhole/{run-save.xml,continue.sav}` before every replay (the
   profile may stay).
+- `continue_run.txt` consumes the saves: a harness that relaunches a replay (eg when the WSLg
+  audio device is missing and the log says "Sound initialisation failure") must not retry this
+  scenario, or must replay `save_quit.txt` before each attempt — the second attempt otherwise
+  starts without a save, (1095, 305) is NEW GAME again and the dump shows the hangar. The game
+  runs silently without audio, so the retry is not needed. All five scripts replayed on the
+  Release binary with the atlas build (2026-10-21).
 - Dialogue options are chosen with the number keys (`key 49 1`); the game keeps running after a
   dialogue closes, and Space (`key 32 space`) toggles pause.
 - Debug console: backtick (`key 96`) opens/closes it; `event` + Enter prompts `EVENT>`, an exact
@@ -162,10 +168,22 @@ themselves did not move (~10 ms for ~470 draws, ~21 µs per draw in the driver).
 step, batching consecutive same-texture images into one draw (`docs/PORTING_NOTES.md`): pixel
 identical, but on the desktop combat replay it only took the in-flight draw count from ~562 to
 ~496, because FTL keeps nearly every sprite in its own PNG, hence its own texture, and interleaves
-them. The remaining lever for the draw count is a texture atlas (packing the small images into
-shared textures at load time, with replicated-edge gutters), which would let the batching merge
-most UI and ship draws. Left besides that: music decoding with stb_vorbis natively or on
+them. The texture atlas came next (`docs/PORTING_NOTES.md`, `TextureAtlas.kt`): images up to
+512×512 px worth of area packed into shared 2048 px textures with replicated-edge gutters, pixel
+identical on the hangar frame (reference state A), crew and UI checked by eye on the fight
+frames. On the desktop Release combat replay it only took the in-flight draw count from ~505 to
+~445, `render` unchanged (6.4 to 6.8 ms, llvmpipe-bound): the remaining draws are not texture
+switches but the interleaving in `Graphics` — every `fillRect` / `drawLine` outside
+`drawBatched` is its own draw and flushes the pending image batch first, and every `drawString`
+is a draw on the font's texture. The next lever is therefore drawing colour quads and text
+through the image stream (a white texel and the glyph sheets in the atlases), which would make a
+frame a handful of draws. Left besides that: music decoding with stb_vorbis natively or on
 another thread; fewer allocations in flight (200 k per 5 s).
+
+Replays are sensitive to machine load: with another process pinning a core, the Debug build ran
+the hangar at 12 fps, loaded it after the scripted START click, and the Save + Quit scenario
+silently stayed in the hangar. Check `uptime` before trusting a failed replay, and rerun it on
+the Release binary.
 
 ## Desktop Release A/B: Clearwing value checks on vs off (2026-10-21)
 

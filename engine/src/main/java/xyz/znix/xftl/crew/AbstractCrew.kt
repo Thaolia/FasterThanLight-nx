@@ -945,8 +945,8 @@ abstract class AbstractCrew(
         // This is missing for drones, which makes sense as you can't
         // select them.
         val backSubImg = backImg!!.getSubImage(
-            image.textureOffsetX,
-            image.textureOffsetY,
+            image.sheetX,
+            image.sheetY,
             image.width,
             image.height
         )

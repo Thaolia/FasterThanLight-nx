@@ -127,6 +127,13 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   power-of-two-padded, alpha-premultiplied, edge-replicated RGBA buffer in one native pass.
   It implements the engine's `PreparedImageData` marker so `TextureLoader` skips its own
   per-pixel passes (which ran through `ByteBuffer` calls in transpiled code, seconds per screen).
+  Images small enough for an atlas (`AtlasableImageData`: both sides ≤ 2046 px, area ≤ 512×512)
+  are decoded instead as a `(w+2)×(h+2)` buffer with a one-pixel replicated-edge gutter and
+  packed by `TextureLoader` into shared 2048×2048 RGBA8 textures (`TextureAtlas`, shelf packer,
+  `glTexSubImage2D`; one `TextureAtlasSet` per `ResourceContext`, freed with it), so draws of
+  different sprites batch into one call; larger images (backgrounds, big hulls) keep their own
+  texture. `Image.sheetX/sheetY` keep the position inside the loaded PNG for the crew code that
+  reads a frame out of another sheet.
 - `org.lwjgl.*` stand-ins: `GL11/GL12/GL20/GL30`, `AL10/AL11/ALC10`, `BufferUtils`, `MemoryUtil`,
   `GLFW` constants, `Platform` — inline Clearwing natives over glad / openal-soft;
   `NativeBuffers.address()` gives LWJGL's "address + position" pointer and keeps null buffers safe.
@@ -138,7 +145,8 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   (lazy unbind; nothing in the engine draws or uploads with "nothing bound", the next real bind
   restores the state), deletes clear the cache. The element buffer binding is VAO state and is
   never cached. `glBufferSubData` and the data-less `glBufferData(size)` feed the renderers'
-  vertex ring. The Android shim in `app/` mirrors the two new entry points.
+  vertex ring, `glTexSubImage2D` the texture atlases. The Android shim in `app/` mirrors the
+  three new entry points.
 - `org.slf4j` two-class stand-in for Slipstream's logging (API only in `engine`).
 - `SwitchNative.cpp`: Switch = EGL over `nwindowGetDefault()`, core 4.3 → 3.3, depth 24 / stencil 8,
   `gladLoadGL()`, `padUpdate` + `hidGetTouchScreenStates`, sticks, `appletMainLoop`; desktop = SDL2

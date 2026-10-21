@@ -19,7 +19,14 @@ class Image(
     val width: Int,
     val height: Int,
 
-    val texture: Texture
+    val texture: Texture,
+
+    // Where this image sits in the image it was cut from (getSubImage), relative to the
+    // loaded image. Equal to textureOffsetX/Y while every loaded image owns its texture;
+    // differs when the loaded image is packed into a shared atlas (Switch port), so code
+    // that reads the same frame out of another sheet must use these, not the texture offset.
+    val sheetX: Int = textureOffsetX,
+    val sheetY: Int = textureOffsetY
 ) : Renderable {
 
     val imageSize: IPoint get() = ConstPoint(width, height)
@@ -145,7 +152,9 @@ class Image(
             textureOffsetX + x,
             textureOffsetY + y,
             width, height,
-            texture
+            texture,
+            sheetX + x,
+            sheetY + y
         )
     }
 

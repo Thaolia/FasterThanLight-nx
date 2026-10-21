@@ -146,6 +146,16 @@ public class GL11 {
         glTexImage2D(target, level, internalformat, width, height, border, format, type, (const void *) (intptr_t) pixels);
     */
 
+    public static void glTexSubImage2D(int target, int level, int xoffset, int yoffset, int width, int height,
+                                       int format, int type, ByteBuffer data) {
+        glTexSubImage2D0(target, level, xoffset, yoffset, width, height, format, type, NativeBuffers.address(data));
+    }
+
+    private static native void glTexSubImage2D0(int target, int level, int xoffset, int yoffset, int width,
+                                                int height, int format, int type, long pixels); /*
+        glTexSubImage2D(target, level, xoffset, yoffset, width, height, format, type, (const void *) (intptr_t) pixels);
+    */
+
     public static native void glStencilFunc(int func, int ref, int mask); /*
         glStencilFunc(func, ref, (GLuint) mask);
     */

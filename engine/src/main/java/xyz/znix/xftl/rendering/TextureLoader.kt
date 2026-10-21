@@ -2,6 +2,7 @@ package xyz.znix.xftl.rendering
 
 import org.lwjgl.opengl.GL11
 import org.lwjgl.opengl.GL12
+import org.newdawn.slick.opengl.AtlasableImageData
 import org.newdawn.slick.opengl.ImageData
 import org.newdawn.slick.opengl.ImageDataFactory
 import org.newdawn.slick.opengl.InternalTextureLoader
@@ -171,6 +172,12 @@ object TextureLoader {
 
         // Discard the result, we'll get the same thing by calling imageBufferData later
         imageData.loadImage(BufferedInputStream(stream), false, null)
+
+        // Small images share atlas textures so their draws batch together (Switch port).
+        if (imageData is AtlasableImageData && imageData.isAtlasable) {
+            return TextureAtlasSet.forContext(context)
+                .add(imageData.width, imageData.height, imageData.gutteredImageData)
+        }
 
         return loadImage(context, imageData)
     }

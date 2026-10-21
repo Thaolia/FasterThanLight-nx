@@ -98,6 +98,12 @@ public class GL11 {
         GLES30.glTexImage2D(target, level, internalformat, width, height, border, format, type, b);
     }
 
+    public static void glTexSubImage2D(
+            int target, int level, int xoffset, int yoffset, int width, int height,
+            int format, int type, ByteBuffer data) {
+        GLES30.glTexSubImage2D(target, level, xoffset, yoffset, width, height, format, type, data);
+    }
+
     // ---- stencil ----
     public static void glStencilFunc(int func, int ref, int mask) { GLES30.glStencilFunc(func, ref, mask); }
 

@@ -390,8 +390,8 @@ class LivingCrewInfo(
         alpha: Float,
         skipColours: Boolean
     ) {
-        val texX0 = baseFrame.textureOffsetX
-        val texY0 = baseFrame.textureOffsetY
+        val texX0 = baseFrame.sheetX
+        val texY0 = baseFrame.sheetY
         val texX1 = texX0 + baseFrame.width
         val texY1 = texY0 + baseFrame.height
 
