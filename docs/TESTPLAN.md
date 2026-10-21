@@ -182,8 +182,8 @@ the remaining load time is not image decoding.
 - Frame stalls / music stutter on the Switch: collect the `perf:` lines in a run, then decide
   between GC thresholds, allocation hot spots or something else.
 - Save + Quit / CONTINUE across launches: verified on the desktop build (`save_quit.txt` then
-  `continue_run.txt`, 2026-10-21); still to be seen on the Switch. `continue.sav` read by FTL
-  1.6.14 PC: not tried.
+  `continue_run.txt`) and confirmed by the user on the Switch (2026-10-21). `continue.sav` read
+  by FTL 1.6.14 PC: not tried.
 - Mods: the loading path (`ProjectWormhole/mods/order.txt`, directory and `.ftl` zip, plain
   append and `mod:findName`/`mod:setValue`) is covered by `ModLoadingTest` in `:engine:test`;
   a real mod on the Switch is not tried yet. Docked mode; sleep/wake; second launch: Switch only.
