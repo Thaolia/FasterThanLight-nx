@@ -131,6 +131,11 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   open: the start-up shows the label alone on black) and presented through `SwitchNative.present()`
   (a bare swap, no input poll or script step) before the hangar, a run start or resume, and the
   beacon change of a jump. `WORMHOLE_DUMP_LOADING=1` dumps those frames on the desktop build.
+- Controller diagnostics (Switch only, `SwitchNative.cpp`): `log.txt` gets a `pad:` line whenever
+  libnx reports a different controller set (connected, handheld, style set, attributes, active
+  ids), a `touch:` line when fingers rest on the screen for 3 s (a held touch keeps the engine's
+  left button down and hides the pad cursor) and when they lift, and a `pad: buttons ... pressed
+  while N finger(s) touch the screen` line for presses made during a touch.
 - `NativeLogSink`: engine `Log` → `SwitchNative.log` (stdout / nxlink + `log.txt`).
 - `NativeFloatWriter`: `BulkRenderer.floatWriter` installed by the launcher; `NativeBuffers.putFloats`
   copies an image's 48 vertex floats into the direct buffer with one `memcpy` instead of 48

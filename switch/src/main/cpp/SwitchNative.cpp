@@ -172,10 +172,64 @@ void initInput() {
     hidInitializeTouchScreen();
 }
 
+// Controller diagnostics in log.txt (rare events only): which controllers libnx reports and their
+// changes, fingers resting on the screen (a held touch keeps the engine's left button down and
+// hides the pad cursor), and pad presses made while a finger is down.
+static void logPadChanges() {
+    static u32 lastStyles = ~0u, lastAttrs = ~0u, lastActive = ~0u;
+    static int lastHandheld = -1;
+    u32 styles = padGetStyleSet(&gPad);
+    u32 attrs = padGetAttributes(&gPad);
+    u32 active = gPad.active_id_mask;
+    int handheld = padIsHandheld(&gPad) ? 1 : 0;
+    if (styles == lastStyles && attrs == lastAttrs && active == lastActive && handheld == lastHandheld) {
+        return;
+    }
+    lastStyles = styles;
+    lastAttrs = attrs;
+    lastActive = active;
+    lastHandheld = handheld;
+    char line[160];
+    snprintf(line, sizeof line, "[INFO] pad: connected=%d handheld=%d styles=0x%x attributes=0x%x active ids=0x%x",
+             padIsConnected(&gPad) ? 1 : 0, handheld, (unsigned) styles, (unsigned) attrs, (unsigned) active);
+    logLine(line);
+}
+
+static void logTouchAndPad() {
+    static uint64_t touchSince = 0;
+    static bool reported = false;
+    uint64_t now = armTicksToNs(armGetSystemTick());
+    char line[160];
+    if (gTouchCount > 0) {
+        if (touchSince == 0) {
+            touchSince = now;
+        } else if (!reported && now - touchSince > 3000000000ull) {
+            reported = true;
+            snprintf(line, sizeof line, "[INFO] touch: %d finger(s) held on the screen for 3 s, first at %d,%d",
+                     gTouchCount, gTouches[1], gTouches[2]);
+            logLine(line);
+        }
+        if (gButtonsDown) {
+            snprintf(line, sizeof line, "[INFO] pad: buttons 0x%llx pressed while %d finger(s) touch the screen",
+                     (unsigned long long) gButtonsDown, gTouchCount);
+            logLine(line);
+        }
+    } else if (touchSince != 0) {
+        if (reported) {
+            snprintf(line, sizeof line, "[INFO] touch: released after %llu s",
+                     (unsigned long long) ((now - touchSince) / 1000000000ull));
+            logLine(line);
+        }
+        touchSince = 0;
+        reported = false;
+    }
+}
+
 void pollInput() {
     padUpdate(&gPad);
     gButtonsDown = padGetButtonsDown(&gPad);
     gButtonsHeld = padGetButtons(&gPad);
+    logPadChanges();
 
     HidTouchScreenState state = {};
     gTouchCount = 0;
@@ -188,6 +242,7 @@ void pollInput() {
         }
         gTouchCount = count;
     }
+    logTouchAndPad();
 }
 
 bool presentAndContinue() {
