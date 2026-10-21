@@ -16,7 +16,7 @@ Games ; ce projet n'est ni affilié ni approuvé par eux.
 | 1. « Hello Switch » : Kotlin → Clearwing VM → C++ → NRO, contexte GL 4.3 core, tactile/manette, E/S sdmc | fait |
 | 2. Moteur extrait dans un module JVM pur `engine/` | fait |
 | 3. Trous du runtime (`java.nio.file`, `RandomAccessFile`, parseur SAX…) + transpilation complète sur desktop | fait : un script sur le build desktop atteint le hangar, lance une partie et combat un pirate (voir docs/TESTPLAN.md) |
-| 4. Couche plateforme Switch (EGL/GL, OpenAL, tactile + curseur manette, swkbd, romfs) | **tourne sur une vraie Switch 1 (Atmosphère, mode application) : menu à 60 fps, hangar et combat jouables, curseur manette confirmé ; les blocages d'une minute après chaque GC ont disparu avec le balayage sur le thread du jeu (retour utilisateur) ; cadence en vol (20 à 25 fps) et écrans à effets restent à optimiser avec la ligne `perf:` de `log.txt`** |
+| 4. Couche plateforme Switch (EGL/GL, OpenAL, tactile + curseur manette, swkbd, romfs) | **tourne sur une vraie Switch 1 (Atmosphère, mode application) : menu à 60 fps, hangar à 53–58 fps, 39 à 48 fps en vol depuis les atlas de textures et le flux de rendu unique (20 à 25 avant), curseur manette et Save + Quit confirmés ; restent un GC de ~120 ms toutes les ~20 s et des chargements d'une demi-seconde aux sauts, suivis avec la ligne `perf:` de `log.txt`** |
 | 5. Jouabilité complète, mods, export/import `continue.sav` | Save + Quit / CONTINUE confirmés sur la Switch ; chargement des mods (`order.txt`, `.ftl`) couvert par un test JVM ; parcours complet sur Switch, un mod sur la console, mode dock, veille/réveil et `continue.sav` relu par FTL PC restent à vérifier |
 
 ## Comment ça marche

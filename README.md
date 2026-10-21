@@ -18,7 +18,7 @@ Version française : [README.fr.md](README.fr.md).
 | 1. "Hello Switch": Kotlin → Clearwing VM → C++ → NRO, GL 4.3 core context, touch/pad, sdmc I/O | done |
 | 2. Engine extracted into a pure-JVM `engine/` module | done |
 | 3. Runtime gaps (`java.nio.file`, `RandomAccessFile`, SAX parser...) + full transpile on desktop | done: scripted desktop run reaches the hangar, starts a run and fights a pirate (see docs/TESTPLAN.md) |
-| 4. Switch platform layer (EGL/GL, OpenAL, touch + controller cursor, swkbd, romfs) | **runs on a real Switch 1 (Atmosphère, application mode): menu at 60 fps, hangar and combat playable, controller cursor confirmed; the minute-long post-GC stalls are gone since the game-thread sweep (user report), in-flight frame rate (20 to 25 fps) and effect-heavy screens still to optimise with the `perf:` line in `log.txt`** |
+| 4. Switch platform layer (EGL/GL, OpenAL, touch + controller cursor, swkbd, romfs) | **runs on a real Switch 1 (Atmosphère, application mode): menu at 60 fps, hangar at 53 to 58 fps, in flight 39 to 48 fps since the texture atlases and the single draw stream (20 to 25 before), controller cursor and Save + Quit confirmed; left: a ~120 ms collection every ~20 s and half-second loads on beacon jumps, tracked with the `perf:` line in `log.txt`** |
 | 5. Full playability, mods, `continue.sav` export/import | Save + Quit / CONTINUE confirmed on the Switch; mod loading (`order.txt`, `.ftl`) covered by a JVM test; Switch run-through, a mod on the console, docked mode, sleep/wake and a `continue.sav` read by FTL PC still to be checked |
 
 ## How it works

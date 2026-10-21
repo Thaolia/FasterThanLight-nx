@@ -137,6 +137,18 @@ below 8 fps outside loads. What remains, in order of impact:
 | loads | hangar 4.4 s, START 4.3 s, beacon jump 1.9 s, each with under 150 ms of SD reads: CPU (PNG decoding, XML) |
 | init | 9.1 s |
 
+Tenth run (commit `4f64984`, NRO of 2026-10-21 20:31: texture atlases, colour fills and text in
+the image batch): init 8.1 s; menu 58 fps; hangar 53 to 58 fps with 20 draws per frame (49 fps
+and 163 to 207 draws before); in flight 39 to 48 fps, `render` 10.8 to 17.9 ms of which 0.3 to
+1.0 ms inside GL calls, 17 to 46 draws per frame (26 to 34 fps, 22 to 28 ms, 370 to 505 draws
+and 6 to 8 ms of GL before); a text-heavy screen later in the run at 65 draws and 52 to 57 fps.
+Draw calls are no longer a cost: the ~12 ms of `render` that remain are transpiled game code
+(quad pushing, text layout, UI logic), to be profiled on the desktop Release build. Hitches
+left: the collection itself, 116 to 124 ms every ~20 s (`GC_MEM_THRESHOLD` 64 MiB reached, 1.1
+to 1.6 M live objects to mark), and 225 to 770 ms frames that coincide with bursts of SD reads
+(344 KB to 1.4 MB in the period: a beacon jump or an event loading a ship's images and events).
+The music warnings (`unqueue got 0`, `source not PLAYING`) follow those long frames.
+
 ## Desktop Release profile (perf, 2026-10-21)
 
 `perf record -F 999` on the combat replay, `build-desktop-release` (x86). Two caveats: under
