@@ -122,9 +122,26 @@ below 8 fps outside loads. What remains, in order of impact:
 | loads | hangar 4.4 s, START 4.3 s, beacon jump 1.9 s, each with under 150 ms of SD reads: CPU (PNG decoding, XML) |
 | init | 9.1 s |
 
-Next: profile the desktop Release build (`perf record` on the combat replay) for the render path,
-try the transpiler's value checks / line numbers off (they are always on in v3.1.3, see
-`docs/RUNTIME_GAPS.md`) and measure, and decode PNGs natively for the loads.
+Next: profile the desktop Release build (`perf record` on the combat replay) for the render path.
+
+## Desktop Release A/B: Clearwing value checks on vs off (2026-10-21)
+
+Same combat replay, fresh state, two runs each, x86 host, `-DCMAKE_BUILD_TYPE=Release`
+(`build-desktop-release` vs `build-desktop-release-nochecks`, `WORMHOLE_RUNTIME_CHECKS=ON|OFF`):
+
+| | checks on | checks off |
+|---|---|---|
+| `game.init` | 1.6 s (2.8 s on the first, cold run) | 1.6 s |
+| in flight (t = 25 to 45 s), `update` | 2.0 to 4.6 ms | 2.6 to 4.6 ms |
+| in flight, `render` | 8.4 to 15.6 ms | 9.1 to 11.9 ms |
+| binary | 29.4 MB | 27.4 MB |
+
+No measurable gain on x86: the checks are well-predicted branches there. The scenario's random
+events make single runs differ by more than the option does (run 1 vs run 2 with checks on). The
+Switch's in-order cores may react differently, hence the two NROs (`WormholeNX.nro`,
+`WormholeNX-nochecks.nro`) handed to the user for the same comparison on hardware. Both builds
+include the native PNG decoder; the desktop Release hangar load is now within the first 5 s
+period's 0.5 to 0.8 s worst frame.
 
 ## Manual checks still open
 

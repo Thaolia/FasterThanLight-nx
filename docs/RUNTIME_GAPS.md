@@ -147,7 +147,8 @@ sync with what it prints.
   dereference, bad cast or out-of-bounds index is undefined behaviour (a crash on the Switch,
   no exception, no stack trace) instead of an exception the game loop could survive; the engine
   catches none of those exceptions on purpose, so the only behavioural difference is in bugs.
-  Measure the gain on the desktop Release build before changing the default.
+  Measured on the desktop Release build (2026-10-21, `docs/TESTPLAN.md`): no gain outside run
+  to run noise, binary 7 % smaller. The default stays ON unless the Switch A/B says otherwise.
 
 - The bytecode visitor is ASM7: JVM 17 class files with `PermittedSubclasses` (Kotlin `sealed` on
   `jvmTarget 17`) abort with "PermittedSubclasses requires ASM9". Kotlin in `engine` and `switch`
