@@ -101,7 +101,8 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   `SwitchGameContainer` with what it loaded (`LoadStats` in the engine: images decoded and
   uploaded by `TextureLoader`, XML files parsed by `Datafile`, music streams opened and primed
   by `SoundManager` / `OpenALStreamPlayer`), or `no loads` when the time went to a collection or
-  to the game itself. A `perf: startup io`
+  to the game itself, followed by `tex uploads N (KB) in ms, D draws in ms` (time inside
+  `glTexImage2D`/`glTexSubImage2D` and inside the draw calls, counted in the `GL11` shim). A `perf: startup io`
   line gives the reads before the first frame and `SwitchGameContainer` logs `game.init`'s
   duration. Read them before touching a GC knob or guessing at a stall. The same patch step
   rewrites `Clearwing.h` so `pushStackFrame`/`popStackFrame` reset a frame's exception depth

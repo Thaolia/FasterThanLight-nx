@@ -86,6 +86,11 @@ class SwitchGameContainer(
 
         while (!exitRequested) {
             val now = System.nanoTime()
+            val texUploads0 = GL11.wormholeTexUploadStat(0)
+            val texBytes0 = GL11.wormholeTexUploadStat(1)
+            val texNanos0 = GL11.wormholeTexUploadStat(2)
+            val draws0 = GL11.wormholeDrawStat(0)
+            val drawNanos0 = GL11.wormholeDrawStat(1)
             val deltaSec = (now - lastNanos) / 1_000_000_000f
             lastNanos = now
 
@@ -130,7 +135,12 @@ class SwitchGameContainer(
                     "perf: slow frame " + (renderEnd - now) / 1_000_000 + " ms: input " +
                         (updateStart - now) / 1_000_000 + " update " +
                         (renderStart - updateStart) / 1_000_000 + " render " +
-                        (renderEnd - renderStart) / 1_000_000 + " | " + LoadStats.describe()
+                        (renderEnd - renderStart) / 1_000_000 + " | " + LoadStats.describe() +
+                        " | tex uploads " + (GL11.wormholeTexUploadStat(0) - texUploads0) + " (" +
+                        (GL11.wormholeTexUploadStat(1) - texBytes0) / 1024 + " KB) in " +
+                        (GL11.wormholeTexUploadStat(2) - texNanos0) / 1_000_000 + " ms, " +
+                        (GL11.wormholeDrawStat(0) - draws0) + " draws in " +
+                        (GL11.wormholeDrawStat(1) - drawNanos0) / 1_000_000 + " ms"
                 )
             }
             LoadStats.reset()

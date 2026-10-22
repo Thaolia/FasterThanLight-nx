@@ -14,6 +14,11 @@ import java.nio.ByteBuffer;
 int64_t wormholeDrawCalls = 0;
 int64_t wormholeGlBufferBytes = 0;
 int64_t wormholeGlNanos = 0;
+// Texture uploads (glTexImage2D with data, glTexSubImage2D): count, bytes and time inside the call,
+// for the slow-frame line (an upload into a texture the GPU is still drawing with can stall).
+int64_t wormholeTexUploads = 0;
+int64_t wormholeTexUploadBytes = 0;
+int64_t wormholeTexUploadNanos = 0;
 */
 
 /**
@@ -143,7 +148,13 @@ public class GL11 {
 
     private static native void glTexImage2D0(int target, int level, int internalformat, int width, int height,
                                              int border, int format, int type, long pixels); /*
+        auto start = std::chrono::steady_clock::now();
         glTexImage2D(target, level, internalformat, width, height, border, format, type, (const void *) (intptr_t) pixels);
+        if (pixels) {
+            wormholeTexUploads++;
+            wormholeTexUploadBytes += (int64_t) width * height * 4;
+            wormholeTexUploadNanos += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();
+        }
     */
 
     public static void glTexSubImage2D(int target, int level, int xoffset, int yoffset, int width, int height,
@@ -153,7 +164,21 @@ public class GL11 {
 
     private static native void glTexSubImage2D0(int target, int level, int xoffset, int yoffset, int width,
                                                 int height, int format, int type, long pixels); /*
+        auto start = std::chrono::steady_clock::now();
         glTexSubImage2D(target, level, xoffset, yoffset, width, height, format, type, (const void *) (intptr_t) pixels);
+        wormholeTexUploads++;
+        wormholeTexUploadBytes += (int64_t) width * height * 4;
+        wormholeTexUploadNanos += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();
+    */
+
+    /** Texture uploads since start-up: count, bytes, nanoseconds inside the calls (index 0, 1, 2). */
+    public static native long wormholeTexUploadStat(int which); /*
+        return which == 0 ? wormholeTexUploads : which == 1 ? wormholeTexUploadBytes : wormholeTexUploadNanos;
+    */
+
+    /** Draw calls and nanoseconds inside glBufferData / glDraw* since start-up (index 0, 1). */
+    public static native long wormholeDrawStat(int which); /*
+        return which == 0 ? wormholeDrawCalls : wormholeGlNanos;
     */
 
     public static native void glStencilFunc(int func, int ref, int mask); /*

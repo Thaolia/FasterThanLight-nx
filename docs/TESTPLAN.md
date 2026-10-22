@@ -204,6 +204,13 @@ the applet-loop mutex too, so its timestamps were late; it now only try-locks, a
 records focus changes (`applet: FOCUS LOST` / `focus regained`). The user reported no stuck
 controllers after quitting this time, with the old build: that exit hang was a race, fixed in
 `g051d5c5`.
+Run with `gd44c395`: the exit is clean (`Shutdown complete`); the controllers seen dead in the
+HOME menu had dropped during the game (t≈77 s, during the run start's load) and never came back.
+No focus change was recorded around either drop, and malloc held 545 of 3185 MiB: neither a
+system dialog taking the focus first nor memory pressure. Both drops sit inside multi-second
+frames (end of the 5.6 s hangar frame, middle of the run start). The hangar frame's render phase
+takes 3070 ms on the console against 56 ms on the desktop with the same mods, of which images
+(decode + upload) are 131 ms: next build times texture uploads and draws per slow frame.
 
 ## Desktop Release profile (perf, 2026-10-21)
 
