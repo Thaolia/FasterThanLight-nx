@@ -26,6 +26,7 @@ object SwitchLauncher {
             return
         }
         Log.info("GL_VERSION=" + SwitchNative.glVersion())
+        logBuild()
 
         if (SwitchNative.isAppletMode()) {
             // Homebrew launched from the album runs with a fraction of the memory: refuse early
@@ -79,6 +80,21 @@ object SwitchLauncher {
             Files.write(pathFile, SwitchPlatform.defaultFtlDat.toString().toByteArray(Charsets.UTF_8))
             Log.info("Using " + SwitchPlatform.defaultFtlDat)
         }
+    }
+
+    /**
+     * romfs:/version.txt, written by the transpile task: which build wrote this log.txt. Read
+     * with FileInputStream like the other romfs resources (java.nio's Path parsing rejects the
+     * "romfs:" device prefix).
+     */
+    private fun logBuild() {
+        val file = File(SwitchNative.romfsRoot() + "/version.txt")
+        if (!file.exists()) {
+            Log.warn("Build: romfs version.txt missing")
+            return
+        }
+        val text = FileInputStream(file).use { String(it.readBytes(), Charsets.UTF_8) }
+        Log.info("Build: " + text.trim())
     }
 
     private fun openResource(romfs: String, path: String): InputStream? {

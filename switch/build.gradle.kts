@@ -1,3 +1,4 @@
+import java.time.LocalDateTime
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
@@ -335,7 +336,16 @@ val transpile by tasks.registering {
         // Engine resources (shaders, baked data, fonts, XML) -> romfs:/resources/**
         copy { from(rootProject.file("engine/src/main/resources")); into(File(distDir, "romfs/resources")) }
         File(distDir, "romfs").mkdirs()
-        File(distDir, "romfs/version.txt").writeText("$appName $version\n")
+        // Logged at start-up (SwitchLauncher): a log.txt then says which build produced it.
+        val commit = try {
+            val git = ProcessBuilder("git", "describe", "--always", "--dirty").directory(rootDir)
+                .redirectErrorStream(true).start()
+            git.inputStream.bufferedReader().readText().trim().also { git.waitFor() }
+        } catch (e: Exception) {
+            "unknown"
+        }
+        val builtAt = LocalDateTime.now().withNano(0).toString().replace('T', ' ')
+        File(distDir, "romfs/version.txt").writeText("$appName $version, commit $commit, built $builtAt\n")
         cppDir.mkdirs()
         // --checksum: only files whose content changed are rewritten, so CMake rebuilds incrementally.
         bash(distDir.parentFile, "rsync -crh --delete --checksum --exclude '/build-*' --exclude '/sdmc' --exclude '/*.log' '${distDir.absolutePath}/' '${cppDir.absolutePath}/'")

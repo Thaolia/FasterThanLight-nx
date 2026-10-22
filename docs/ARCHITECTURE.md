@@ -157,6 +157,10 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   Every collection of 300 ms or more logs its split over `runGC`'s own timestamps (both
   targets): `gc: N ms = wait …, roots …, classes …, statics …, stacks …, deep chains …, collect …`.
 - `NativeLogSink`: engine `Log` → `SwitchNative.log` (stdout / nxlink + `log.txt`).
+- Build identity: the transpile task writes `romfs/version.txt` (`<app> <version>, commit
+  <git describe --always --dirty>, built <local time>`) and `SwitchLauncher` logs it as
+  `Build: …` right after the GL context, so every `log.txt` says which build wrote it (two
+  consecutive NROs can have the same size).
 - `NativeFloatWriter`: `BulkRenderer.floatWriter` installed by the launcher; `NativeBuffers.putFloats`
   copies an image's 48 vertex floats into the direct buffer with one `memcpy` instead of 48
   transpiled `ByteBuffer.putFloat` calls (the hottest render-path item in the desktop profile).
