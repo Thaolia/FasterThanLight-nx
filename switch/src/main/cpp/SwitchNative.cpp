@@ -245,18 +245,86 @@ void pollInput() {
     logTouchAndPad();
 }
 
-static bool gExitDuringLoad = false;
+// The applet loop has to keep running while the game thread is stuck in one long step: with big
+// mods, a 3.3 s collection during the hangar load (no file read, so no serviceSystem call) made
+// the console disconnect the attached Joy-Cons and show its airplane-mode dialog. The game thread
+// runs the loop every frame and between files of a load; a watchdog thread runs it whenever the
+// game thread has not for 250 ms. A mutex keeps the two from running it at the same time.
+static Mutex gAppletLock;
+static std::atomic<uint64_t> gLastAppletTick{0};
+static std::atomic<bool> gExitDuringLoad{false};
+static std::atomic<bool> gWatchdogStop{false};
+static std::atomic<int> gWatchdogServices{0};
+static Thread gWatchdog;
+static bool gWatchdogStarted = false;
 
-bool presentAndContinue() {
-    eglSwapBuffers(gDisplay, gSurface);
-    return appletMainLoop() && !gExitDuringLoad;
-}
-
-// The applet loop otherwise only runs once per frame, and a modded load can take 7 s or more.
-void serviceSystem() {
+static void runAppletLoop() {
+    mutexLock(&gAppletLock);
     if (!appletMainLoop()) {
         gExitDuringLoad = true;
     }
+    gLastAppletTick = armGetSystemTick();
+    mutexUnlock(&gAppletLock);
+}
+
+static void watchdogMain(void *) {
+    while (!gWatchdogStop) {
+        svcSleepThread(100000000ll);
+        if (armTicksToNs(armGetSystemTick() - gLastAppletTick) < 250000000ull) {
+            continue;
+        }
+        runAppletLoop();
+        gWatchdogServices++;
+    }
+}
+
+void startAppletWatchdog() {
+    gLastAppletTick = armGetSystemTick();
+    // Core 1, just above the game thread's priority: it sleeps nearly all the time.
+    Result rc = threadCreate(&gWatchdog, watchdogMain, nullptr, nullptr, 0x4000, 0x2B, 1);
+    if (R_SUCCEEDED(rc)) {
+        rc = threadStart(&gWatchdog);
+        if (R_SUCCEEDED(rc)) {
+            gWatchdogStarted = true;
+            return;
+        }
+        threadClose(&gWatchdog);
+    }
+    logf("[ERROR] applet watchdog not started (0x%x): long freezes may disconnect the controllers", rc);
+}
+
+void stopAppletWatchdog() {
+    if (!gWatchdogStarted) {
+        return;
+    }
+    gWatchdogStop = true;
+    threadWaitForExit(&gWatchdog);
+    threadClose(&gWatchdog);
+    gWatchdogStarted = false;
+}
+
+// Logged by the game thread after a freeze the watchdog covered; the many 250-400 ms frames of a
+// heavily modded game (one or two answers each) are only counted.
+static void logWatchdogServices() {
+    static int logged = 0;
+    int count = gWatchdogServices;
+    if (count - logged >= 3) {
+        logf("[INFO] applet: the watchdog answered the system %d time(s) during a freeze (%d in total)",
+             count - logged, count);
+    }
+    logged = count;
+}
+
+bool presentAndContinue() {
+    eglSwapBuffers(gDisplay, gSurface);
+    runAppletLoop();
+    logWatchdogServices();
+    return !gExitDuringLoad;
+}
+
+// Between the files of a long load (PlatformSpecific.loadingTick, throttled to 100 ms).
+void serviceSystem() {
+    runAppletLoop();
 }
 
 void presentOnly() {
@@ -570,6 +638,12 @@ bool presentAndContinue() {
 void serviceSystem() {
 }
 
+void startAppletWatchdog() {
+}
+
+void stopAppletWatchdog() {
+}
+
 // A frame presented outside the game loop (the loading screen): no script step, no frame count.
 // WORMHOLE_DUMP_LOADING=1 dumps each one as frame_loading_NNN.ppm for the headless checks.
 void presentOnly() {
@@ -729,6 +803,7 @@ jbool SM_com_pocketwormhole_nx_SwitchNative_init_int_int_R_boolean(jcontext ctx,
         return false;
     }
     initInput();
+    startAppletWatchdog();
     glViewport(0, 0, gWidth, gHeight);
     return true;
 }
@@ -759,6 +834,7 @@ void SM_com_pocketwormhole_nx_SwitchNative_perfFrameParts_long_long(jcontext ctx
 }
 
 void SM_com_pocketwormhole_nx_SwitchNative_shutdown(jcontext ctx) {
+    stopAppletWatchdog();
     shutdownGraphics();
     if (gLog) {
         fclose(gLog);

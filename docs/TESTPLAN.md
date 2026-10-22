@@ -162,6 +162,16 @@ unchanged (hangar in reference state A plus the two rasteriser pixels, menus ide
 in a bare directory (no `ftl-path.txt`) found that a missing `ftl.dat` crashed in
 `FTLFinder.findSteam` on the runtime's null `user.home`; fixed.
 
+Controller disconnects with big mods (2026-10-22, FTL_Complete_Remaster + Hyperspace, Joy-Cons
+attached): the console disconnected the Joy-Cons and showed its "wireless controllers can't be
+used in airplane mode" dialog at the end of the hangar load, then reconnected them. The `pad:`
+lines placed it exactly: `connected=0` right after the 8.2 s hangar frame that held a single
+3.3 s collection, then a 1.9 s frame (the dialog) and `connected=1`. The 6.7 s run start that
+followed read files all along (so `loadingTick` answered the applet loop) and did not
+disconnect. Fixed with the applet watchdog thread (`docs/ARCHITECTURE.md`); on Ryujinx it
+answered the system 59 times during the 18.5 s init, logged as one `applet:` line, menu
+unchanged. To confirm on the console: the same modded run, Joy-Cons attached.
+
 ## Desktop Release profile (perf, 2026-10-21)
 
 `perf record -F 999` on the combat replay, `build-desktop-release` (x86). Two caveats: under
