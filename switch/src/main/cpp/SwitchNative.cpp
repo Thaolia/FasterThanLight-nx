@@ -34,6 +34,7 @@
 extern std::atomic<int64_t> wormholeGcCount;
 extern std::atomic<int> wormholeGcPhase;
 extern std::atomic<int64_t> wormholeGcWaitNanos;
+extern std::atomic<int64_t> wormholeGcSplitNanos[7];
 
 namespace {
 
@@ -73,6 +74,26 @@ void logf(const char *fmt, ...) {
     vsnprintf(buf, sizeof(buf), fmt, args);
     va_end(args);
     logLine(buf);
+}
+
+// The split of each collection of 300 ms or more (runGC's own timestamps, patched in).
+void logLongCollections() {
+    static int64_t lastCount = 0;
+    int64_t count = wormholeGcCount;
+    if (count == lastCount) {
+        return;
+    }
+    lastCount = count;
+    int64_t ms[7], total = 0;
+    for (int i = 0; i < 7; i++) {
+        ms[i] = wormholeGcSplitNanos[i] / 1000000;
+        total += ms[i];
+    }
+    if (total >= 300) {
+        logf("[INFO] gc: %lld ms = wait %lld, roots %lld, classes %lld, statics %lld, stacks %lld, deep chains %lld, collect %lld",
+             (long long) total, (long long) ms[0], (long long) ms[1], (long long) ms[2], (long long) ms[3],
+             (long long) ms[4], (long long) ms[5], (long long) ms[6]);
+    }
 }
 
 void openLog() {
@@ -328,20 +349,6 @@ static void logHidEvents() {
     }
 }
 
-// Collections that waited long for the other Java threads to reach a safepoint.
-static void logLongGcWaits() {
-    static int64_t lastCount = 0;
-    int64_t count = wormholeGcCount;
-    if (count == lastCount) {
-        return;
-    }
-    lastCount = count;
-    int64_t waitMs = wormholeGcWaitNanos / 1000000;
-    if (waitMs >= 100) {
-        logf("[INFO] gc: the last collection waited %lld ms for the other threads to stop", (long long) waitMs);
-    }
-}
-
 static void watchdogMain(void *) {
     while (!gWatchdogStop) {
         svcSleepThread(100000000ll);
@@ -402,7 +409,7 @@ bool presentAndContinue() {
     runAppletLoop();
     logWatchdogServices();
     logHidEvents();
-    logLongGcWaits();
+    logLongCollections();
     gFrameStartTick = armGetSystemTick();
     return !gExitDuringLoad;
 }
@@ -716,6 +723,7 @@ bool presentAndContinue() {
     dumpFrameIfRequested();
     gFrame++;
     SDL_GL_SwapWindow(gWindow);
+    logLongCollections();
     return !gQuitRequested;
 }
 

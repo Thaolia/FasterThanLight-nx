@@ -270,11 +270,13 @@ fun patchClearwingRuntime(srcDir: File) {
 }
 
 // GC phase for the Switch's controller diagnostics (SwitchNative.cpp): 1 while the collector waits
-// for the other Java threads to reach a safepoint, 2 while it marks and sweeps, 0 otherwise; and
-// how long the last collection waited.
+// for the other Java threads to reach a safepoint, 2 while it marks and sweeps, 0 otherwise; how
+// long the last collection waited; and the last collection's split over runGC's own timestamps
+// (wait, roots, classes, static fields, stacks, deep chains, collect), logged for long ones.
 val gcPhasePatches = listOf(
     "extern \"C\" int64_t wormholeObjectCount() {" to
         "std::atomic<int> wormholeGcPhase{0}; std::atomic<int64_t> wormholeGcWaitNanos{0}; // Wormhole NX diagnostics\n" +
+        "std::atomic<int64_t> wormholeGcSplitNanos[7];\n" +
         "extern \"C\" int64_t wormholeObjectCount() {",
     "    auto blockTime = std::chrono::system_clock::now();\n" to
         "    auto blockTime = std::chrono::system_clock::now();\n    wormholeGcPhase = 1; // Wormhole NX: waiting for the other threads\n",
@@ -284,6 +286,18 @@ val gcPhasePatches = listOf(
         "    wormholeGcPhase = 2; // Wormhole NX: marking and sweeping\n",
     "    running = false;\n\n    popStackFrame(ctx, nullptr);" to
         "    wormholeGcPhase = 0; // Wormhole NX\n    running = false;\n\n    popStackFrame(ctx, nullptr);",
+    "    wormholeGcPhase = 0; // Wormhole NX\n" to
+        "    {\n" +
+        "        auto ns = [](auto a, auto b) { return (int64_t) std::chrono::duration_cast<std::chrono::nanoseconds>(b - a).count(); };\n" +
+        "        wormholeGcSplitNanos[0] = ns(blockTime, copyTime);\n" +
+        "        wormholeGcSplitNanos[1] = ns(copyTime, markClassesTime);\n" +
+        "        wormholeGcSplitNanos[2] = ns(markClassesTime, markStaticFieldsTime);\n" +
+        "        wormholeGcSplitNanos[3] = ns(markStaticFieldsTime, markStackTime);\n" +
+        "        wormholeGcSplitNanos[4] = ns(markStackTime, markDeepTime);\n" +
+        "        wormholeGcSplitNanos[5] = ns(markDeepTime, collectTime);\n" +
+        "        wormholeGcSplitNanos[6] = ns(collectTime, std::chrono::system_clock::now());\n" +
+        "    }\n" +
+        "    wormholeGcPhase = 0; // Wormhole NX\n",
 )
 
 fun patchFile(file: File, patches: List<Pair<String, String>>) {

@@ -154,8 +154,8 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   sweeping) and the engine's load step (`LoadStats.phase` → `PlatformSpecific.loadPhase` →
   `SwitchNative.setLoadPhase`: image decode, image upload, XML parse, music start); the game
   thread logs them as `hid: controller DISCONNECTED at t=… s, … s into the frame, during …`.
-  Collections that waited 100 ms or more for the other threads log `gc: the last collection
-  waited N ms for the other threads to stop`.
+  Every collection of 300 ms or more logs its split over `runGC`'s own timestamps (both
+  targets): `gc: N ms = wait …, roots …, classes …, statics …, stacks …, deep chains …, collect …`.
 - `NativeLogSink`: engine `Log` → `SwitchNative.log` (stdout / nxlink + `log.txt`).
 - `NativeFloatWriter`: `BulkRenderer.floatWriter` installed by the launcher; `NativeBuffers.putFloats`
   copies an image's 48 vertex floats into the direct buffer with one `memcpy` instead of 48

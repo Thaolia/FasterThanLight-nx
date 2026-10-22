@@ -178,6 +178,15 @@ collection) again did not disconnect. So the applet loop was not the cause. Next
 watchdog samples the controller every 100 ms and logs the exact moment of the disconnect with
 the GC phase (waiting for the other Java threads vs marking) and the load step, plus how long
 each collection waited for the other threads.
+Result (console, same day): the Joy-Cons dropped 4.45 s into the 9.5 s hangar frame, **during
+the mark/sweep of a 4.7 s collection** (its wait for the other threads was under 100 ms), and
+came back 4.5 s later while it was still running; a second drop at t=41 s happened outside any
+collection or load, just after the 7.3 s run start. That first collection is the anomaly: the
+later ones take ~250 ms on the console with more live objects, and on the desktop Release build
+with the same two mods (copies under the session scratchpad) the only collection of the combat
+replay took 170 ms for 1.9 M objects; the desktop hangar replay triggers none. Next console run
+logs the collection's split (`gc: … ms = wait, roots, classes, statics, stacks, deep chains,
+collect`) to find the slow step.
 
 ## Desktop Release profile (perf, 2026-10-21)
 
