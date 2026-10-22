@@ -49,6 +49,14 @@ abstract class PlatformSpecific {
     open fun showLoading() {}
 
     /**
+     * Called for every file a load reads or parses (see [xyz.znix.xftl.Datafile]):
+     * a platform whose OS expects the app to keep answering it during a long
+     * synchronous load (the Switch's applet loop) services it here, throttled.
+     * Default: nothing.
+     */
+    open fun loadingTick() {}
+
+    /**
      * Hooks for moving saves in and out of the game on platforms where the
      * save directory isn't directly user-accessible (Android's SAF). Null on
      * platforms that expose the save directory directly (desktop), in which

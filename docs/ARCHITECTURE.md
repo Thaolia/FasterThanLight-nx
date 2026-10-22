@@ -131,6 +131,13 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   open: the start-up shows the label alone on black) and presented through `SwitchNative.present()`
   (a bare swap, no input poll or script step) before the hangar, a run start or resume, and the
   beacon change of a jump. `WORMHOLE_DUMP_LOADING=1` dumps those frames on the desktop build.
+- Long loads keep answering the OS: `Datafile.read`/`parseXML` call `PlatformSpecific.loadingTick()`,
+  which `SwitchPlatform` throttles to one `SwitchNative.serviceSystem()` (an `appletMainLoop()`
+  without a swap or input poll) per 100 ms; an exit request seen there is returned by the next
+  `update()`. Without it the applet loop ran once per frame, i.e. not at all for the 7 to 8 s of
+  a modded hangar or run start, after which the console disconnected the attached Joy-Cons and
+  showed its "wireless controllers can't be used in airplane mode" dialog (user report with
+  FTL_Complete_Remaster + Hyperspace).
 - Controller diagnostics (Switch only, `SwitchNative.cpp`): `log.txt` gets a `pad:` line whenever
   libnx reports a different controller set (connected, handheld, style set, attributes, active
   ids), a `touch:` line when fingers rest on the screen for 3 s (a held touch keeps the engine's

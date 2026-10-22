@@ -245,9 +245,18 @@ void pollInput() {
     logTouchAndPad();
 }
 
+static bool gExitDuringLoad = false;
+
 bool presentAndContinue() {
     eglSwapBuffers(gDisplay, gSurface);
-    return appletMainLoop();
+    return appletMainLoop() && !gExitDuringLoad;
+}
+
+// The applet loop otherwise only runs once per frame, and a modded load can take 7 s or more.
+void serviceSystem() {
+    if (!appletMainLoop()) {
+        gExitDuringLoad = true;
+    }
 }
 
 void presentOnly() {
@@ -557,6 +566,10 @@ bool presentAndContinue() {
     return !gQuitRequested;
 }
 
+// Nothing to answer mid-load on the desktop; the SDL events wait for the next frame.
+void serviceSystem() {
+}
+
 // A frame presented outside the game loop (the loading screen): no script step, no frame count.
 // WORMHOLE_DUMP_LOADING=1 dumps each one as frame_loading_NNN.ppm for the headless checks.
 void presentOnly() {
@@ -734,6 +747,10 @@ jbool SM_com_pocketwormhole_nx_SwitchNative_update_R_boolean(jcontext ctx) {
 
 void SM_com_pocketwormhole_nx_SwitchNative_present(jcontext ctx) {
     presentOnly();
+}
+
+void SM_com_pocketwormhole_nx_SwitchNative_serviceSystem(jcontext ctx) {
+    serviceSystem();
 }
 
 void SM_com_pocketwormhole_nx_SwitchNative_perfFrameParts_long_long(jcontext ctx, jlong updateNanos, jlong renderNanos) {

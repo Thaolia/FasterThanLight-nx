@@ -33,6 +33,18 @@ object SwitchPlatform : PlatformSpecific() {
         loadingScreen?.invoke()
     }
 
+    private var lastServiceNanos = 0L
+
+    override fun loadingTick() {
+        val now = System.nanoTime()
+        if (now - lastServiceNanos < SERVICE_INTERVAL_NANOS) return
+        lastServiceNanos = now
+        SwitchNative.serviceSystem()
+    }
+
+    /** The game loop answers the OS every frame; loads do it at most this often. */
+    private const val SERVICE_INTERVAL_NANOS = 100_000_000L
+
     override val saveTransfer: SaveTransfer = object : SaveTransfer {
         override fun exportSave(bytes: ByteArray) {
             Files.write(transferFile, bytes)

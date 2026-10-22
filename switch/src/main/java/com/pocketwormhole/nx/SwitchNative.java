@@ -26,6 +26,13 @@ public final class SwitchNative {
      */
     public static native void present();
 
+    /**
+     * Answers the OS in the middle of a long load (applet messages: focus, sleep, HOME, exit
+     * requests) without presenting a frame or polling input. An exit request is remembered and
+     * returned by the next update(). No-op on the desktop.
+     */
+    public static native void serviceSystem();
+
     public static native void shutdown();
 
     public static native String glVersion();

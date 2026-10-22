@@ -164,6 +164,7 @@ open class Datafile(val vanilla: IVanillaDatafile, slipstreamMods: List<Slipstre
     fun getOrNull(name: String): FTLFile? = files[name]
 
     fun read(file: FTLFile): ByteArray {
+        PlatformSpecific.INSTANCE.loadingTick()
         return patcher.files[file.name]!!.open().use { it.readBytes() }
     }
 
@@ -173,6 +174,7 @@ open class Datafile(val vanilla: IVanillaDatafile, slipstreamMods: List<Slipstre
     }
 
     fun parseXML(file: FTLFile): Document {
+        PlatformSpecific.INSTANCE.loadingTick()
         val start = System.nanoTime()
         val document = parseXMLTimed(file)
         LoadStats.xmlFiles++
