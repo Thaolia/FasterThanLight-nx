@@ -10,6 +10,7 @@ sync with what it prints.
 |---|---|---|
 | `java.nio.file.Files`, `Paths`, concrete `Path` (interface only), `FileSystems.getDefault()` = null | engine (`Files.*` ×59, `Paths.get` ×10, `Path.resolve` ×59), `kotlin.io.path` | `jdk-extras` implementation over `java.io.File` |
 | `RandomAccessFile` (constructor throws `UnsupportedOperationException`) | `VanillaDatafile` reading `ftl.dat` | `jdk-extras` native implementation (`fopen/fseeko/fread`) |
+| `ZipFile` (zziplib) streams have only `read()`: one native call and one `zzip_file_read` per byte (a syscall per byte for a stored entry); `getEntry` scans every entry | `SlipstreamZipMod` (`.ftl` mods are zips) | `jdk-extras` `ZipFile` on zziplib with block reads and a name map; it cost most of the 7 s hangar / START frames with large mods on the Switch (2026-10-22) |
 | `java.util.stream.*` (absent) | 12 engine sites, `Files.walk/list` | minimal eager `Stream` + `Collectors.toList/joining` |
 | `String.isBlank/strip/repeat/lines/chars` | 5 engine files | patch engine call sites |
 | `java.util.Formatter`: only `%s %d %x %X %f` (+ flags/width/precision, `%n$`), no `%n %c %b %e %g` | `%n` ×3 in `MainGame`/`InGameState` | patch call sites |
