@@ -19,7 +19,7 @@ import xyz.znix.xftl.sys.Input
  * B = right click, X = pause (space), Y = enter, D-pad = arrows, L/R and right stick = wheel,
  * Plus = escape, Minus = tab. The pad is the "mouse" too, so the engine needs no changes.
  */
-class SwitchInput : Input {
+class SwitchInput(private val controls: ControlsConfig = ControlsConfig()) : Input {
     override var mouseX: Int = 0
         private set
     override var mouseY: Int = 0
@@ -369,16 +369,23 @@ class SwitchInput : Input {
     // Controller: cursor + buttons
     // ------------------------------------------------------------------ //
 
+    // Buttons bound to left_click (controls.ini): computed once, the config does not change.
+    private val leftClickMask = controls.leftClickMask
+
     private fun pollPad() {
         val down = SwitchNative.padButtonsDown()
         val held = SwitchNative.padButtonsHeld()
 
-        // Cursor movement from the left stick, in logical pixels per second with a dead zone.
+        // Cursor movement from the left stick, in logical pixels per second with a dead zone and
+        // the response curve from controls.ini.
         val sx = SwitchNative.padLeftStickX()
         val sy = SwitchNative.padLeftStickY()
         val magnitude = Math.sqrt((sx * sx + sy * sy).toDouble()).toFloat()
-        if (magnitude > STICK_DEAD_ZONE) {
-            val speed = CURSOR_SPEED * ((magnitude - STICK_DEAD_ZONE) / (1f - STICK_DEAD_ZONE))
+        val deadZone = controls.deadZone
+        if (magnitude > deadZone) {
+            val tilt = ((magnitude - deadZone) / (1f - deadZone)).coerceAtMost(1f)
+            val shaped = if (controls.cursorCurve == 1f) tilt else Math.pow(tilt.toDouble(), controls.cursorCurve.toDouble()).toFloat()
+            val speed = controls.cursorSpeed * shaped
             val dt = frameGapMs / 1000f
             padCursorX = (padCursorX + sx / magnitude * speed * dt).coerceIn(0f, (SwitchGameContainer.GAME_W - 1).toFloat())
             padCursorY = (padCursorY - sy / magnitude * speed * dt).coerceIn(0f, (SwitchGameContainer.GAME_H - 1).toFloat())
@@ -387,9 +394,9 @@ class SwitchInput : Input {
         }
 
         // Right stick: wheel
-        val ry = SwitchNative.padRightStickY()
-        if (Math.abs(ry) > STICK_DEAD_ZONE) {
-            wheelAccumulator += ry * WHEEL_STICK_RATE * frameGapMs / 1000f
+        val ry = if (controls.invertWheelStick) -SwitchNative.padRightStickY() else SwitchNative.padRightStickY()
+        if (Math.abs(ry) > deadZone) {
+            wheelAccumulator += ry * controls.wheelStickRate * frameGapMs / 1000f
             val wheel = wheelAccumulator.toInt()
             if (wheel != 0) {
                 wheelAccumulator -= wheel
@@ -397,13 +404,13 @@ class SwitchInput : Input {
             }
         }
 
-        if (down == 0L && !(padLeftDown && held and BUTTON_A == 0L)) {
+        if (down == 0L && !(padLeftDown && held and leftClickMask == 0L)) {
             return
         }
         padCursorVisible = true
 
-        // A: left button with the same click/drag semantics as a mouse
-        if (down and BUTTON_A != 0L) {
+        // Buttons bound to left_click: the left button with the same click/drag semantics as a mouse
+        if (down and leftClickMask != 0L) {
             padLeftDown = true
             padPressX = mouseX
             padPressY = mouseY
@@ -415,7 +422,7 @@ class SwitchInput : Input {
                     iterate(mouseListeners) { it.mousePressed(Input.MOUSE_LEFT_BUTTON, mouseX, mouseY) }
                 }
             }
-        } else if (padLeftDown && held and BUTTON_A == 0L) {
+        } else if (padLeftDown && held and leftClickMask == 0L) {
             padLeftDown = false
             val px = padPressX
             val py = padPressY
@@ -429,21 +436,27 @@ class SwitchInput : Input {
             }
         }
 
-        if (down and BUTTON_B != 0L) {
-            val x = mouseX
-            val y = mouseY
-            eventQueue.add { fireRightClick(x, y) }
+        // Every other bound button acts on its press.
+        for (i in 0 until controls.buttonCount) {
+            if (down and controls.buttonBit(i) == 0L) continue
+            val action = controls.action(i) ?: continue
+            when (action.kind) {
+                ControlsConfig.Action.RIGHT_CLICK -> {
+                    val x = mouseX
+                    val y = mouseY
+                    eventQueue.add { fireRightClick(x, y) }
+                }
+                ControlsConfig.Action.WHEEL_UP -> {
+                    val step = controls.wheelButtonStep
+                    eventQueue.add { iterate(mouseListeners) { it.mouseWheelMoved(step) } }
+                }
+                ControlsConfig.Action.WHEEL_DOWN -> {
+                    val step = controls.wheelButtonStep
+                    eventQueue.add { iterate(mouseListeners) { it.mouseWheelMoved(-step) } }
+                }
+                ControlsConfig.Action.KEY -> injectKeyPress(action.key, action.char)
+            }
         }
-        if (down and BUTTON_X != 0L) injectKeyPress(Input.KEY_SPACE, ' ')
-        if (down and BUTTON_Y != 0L) injectKeyPress(Input.KEY_ENTER)
-        if (down and BUTTON_PLUS != 0L) injectKeyPress(Input.KEY_ESCAPE)
-        if (down and BUTTON_MINUS != 0L) injectKeyPress(Input.KEY_TAB)
-        if (down and BUTTON_LEFT != 0L) injectKeyPress(Input.KEY_LEFT)
-        if (down and BUTTON_RIGHT != 0L) injectKeyPress(Input.KEY_RIGHT)
-        if (down and BUTTON_UP != 0L) injectKeyPress(Input.KEY_UP)
-        if (down and BUTTON_DOWN != 0L) injectKeyPress(Input.KEY_DOWN)
-        if (down and BUTTON_L != 0L) eventQueue.add { iterate(mouseListeners) { it.mouseWheelMoved(WHEEL_STEP) } }
-        if (down and BUTTON_R != 0L) eventQueue.add { iterate(mouseListeners) { it.mouseWheelMoved(-WHEEL_STEP) } }
     }
 
     private fun moveCursorTo(lx: Int, ly: Int) {
@@ -516,23 +529,5 @@ class SwitchInput : Input {
         private const val LONG_PRESS_MS = 450f
         private const val FRAME_GAP_CAP_MS = 100f
 
-        private const val STICK_DEAD_ZONE = 0.2f
-        private const val CURSOR_SPEED = 900f
-        private const val WHEEL_STICK_RATE = 12f
-        private const val WHEEL_STEP = 3
-
-        // libnx HidNpadButton bit positions (SwitchNative.cpp maps desktop keys onto the same bits)
-        private const val BUTTON_A = 1L shl 0
-        private const val BUTTON_B = 1L shl 1
-        private const val BUTTON_X = 1L shl 2
-        private const val BUTTON_Y = 1L shl 3
-        private const val BUTTON_L = 1L shl 6
-        private const val BUTTON_R = 1L shl 7
-        private const val BUTTON_PLUS = 1L shl 10
-        private const val BUTTON_MINUS = 1L shl 11
-        private const val BUTTON_LEFT = 1L shl 12
-        private const val BUTTON_UP = 1L shl 13
-        private const val BUTTON_RIGHT = 1L shl 14
-        private const val BUTTON_DOWN = 1L shl 15
     }
 }

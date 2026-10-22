@@ -87,6 +87,10 @@ Commandes : tactile comme sur Android (tap, appui long = clic droit, deux doigts
 le stick gauche déplace un curseur dessiné avec le pointeur de FTL, A = clic gauche, B = clic
 droit, X = espace (pause), Y = entrée, croix = flèches, L/R et stick droit = molette, Plus =
 échap, Moins = tab. Le curseur apparaît après une action manette et disparaît au toucher.
+`sdmc:/switch/wormhole/controls.ini` règle la vitesse du curseur, la zone morte et la courbe de
+réponse du stick gauche, la molette au stick droit, et l'action de chaque bouton (clics, molette ou
+n'importe quelle touche, donc les raccourcis de FTL sur les boutons libres) ; le jeu écrit au premier
+lancement un exemple commenté avec les valeurs par défaut, et supprimer le fichier les rétablit.
 `log.txt` reçoit une ligne `perf:` toutes les 5 s (fps, pire image, passages et durée du GC,
 tas) et une ligne `perf: slow frame` pour toute image de 80 ms ou plus, avec ce qu'elle a
 chargé ; joignez-les à tout signalement de lenteur.

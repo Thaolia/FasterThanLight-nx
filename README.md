@@ -86,7 +86,10 @@ corner shows the battery level (`+` while charging, red at 15 % and below) and t
 Controls: touch as on Android (tap, long press = right click, two fingers = wheel); left stick
 moves a cursor drawn with FTL's own pointer, A = left click, B = right click, X = space (pause),
 Y = enter, D-pad = arrows, L/R and right stick = wheel, Plus = escape, Minus = tab. The cursor
-appears after pad input and hides on touch. `log.txt` gets a `perf:` line every 5 s (fps, worst
+appears after pad input and hides on touch. `sdmc:/switch/wormhole/controls.ini` changes the
+cursor speed, dead zone and response curve, the right stick's wheel, and what each button does
+(mouse clicks, wheel, or any key, so FTL's own hotkeys can go on spare buttons); the game writes a
+commented example with the defaults on its first launch, and deleting the file restores them. `log.txt` gets a `perf:` line every 5 s (fps, worst
 frame, GC runs and time, heap) and a `perf: slow frame` line for every frame of 80 ms or more
 with what it loaded; include them when reporting slowdowns.
 

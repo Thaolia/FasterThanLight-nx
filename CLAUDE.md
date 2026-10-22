@@ -34,8 +34,10 @@ with Clearwing VM. The approved phase plan and its gates are in
   NRO; the default desktop build is Debug (-O0) and is not a performance reference.
   `-Pwormhole.runtimeChecks=false` removes Clearwing's value checks: measure before making it
   the default, and never ship it without saying so in the READMEs.
-- Keep `:engine:test` green (`./gradlew :engine:test`, reads the Steam `ftl.dat`); add a JVM test
-  next to `tests/engine/kotlin` for every parser or data-format fix that can be checked without GL.
+- Keep `:engine:test` and `:switch:test` green (`./gradlew :engine:test :switch:test`; the engine
+  tests read the Steam `ftl.dat`); add a JVM test next to `tests/engine/kotlin` (engine) or
+  `tests/switch/kotlin` (platform layer, pure-Kotlin parts) for every parser or data-format fix
+  that can be checked without GL.
 - Record every engine source change (files under `xyz.znix`, `net.vhati`, `org.newdawn`) in
   `docs/PORTING_NOTES.md` with the reason, so syncing with `upstream` stays mechanical.
 - Keep Java/Kotlin code free of `invokedynamic` beyond lambdas/string concat: no records, no
@@ -62,6 +64,7 @@ with Clearwing VM. The approved phase plan and its gates are in
 ./gradlew :switch:transpile     # Clearwing → C++ project in ~/build/FTL_switch/WormholeNX
 ./gradlew :switch:runDesktop    # host build (SDL2/GL) and run; logs in <buildRoot>/WormholeNX/sdmc/switch/wormhole/log.txt
 ./gradlew :engine:test          # JVM tests (ftl.dat index, Slipstream patcher, kXML2 bridge vs JAXP)
+./gradlew :switch:test          # JVM tests of the platform layer (controls.ini parser)
 ./gradlew :switch:nro           # Switch NRO (needs DEVKITPRO=/opt/devkitpro, libffi in portlibs)
 ./gradlew :switch:deploy        # nxlink to a Switch in NetLoader mode (user-driven)
 ./gradlew :switch:ryujinx       # needs ryujinxPath in local.properties (Windows path works from WSL2)

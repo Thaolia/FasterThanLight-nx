@@ -41,6 +41,14 @@ dependencies {
     // Pure-Java XML pull parser used behind JDOM2 on the Switch (no JAXP in the Clearwing runtime);
     // the kxml2 jar bundles the org.xmlpull.v1 interfaces.
     implementation("net.sf.kxml:kxml2:2.3.0")
+    // JVM tests of the platform layer's pure-Kotlin parts (controls.ini parser).
+    testImplementation("junit:junit:4.13.2")
+}
+
+sourceSets {
+    test {
+        kotlin.srcDir("../tests/switch/kotlin")
+    }
 }
 
 java {

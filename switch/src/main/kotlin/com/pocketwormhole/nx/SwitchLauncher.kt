@@ -44,7 +44,7 @@ object SwitchLauncher {
         installPlatform()
 
         val game = MainGame(MainGame.CommandLineArgs())
-        val input = SwitchInput()
+        val input = SwitchInput(ControlsConfig.loadOrCreate(SwitchPlatform.dataRoot.resolve(ControlsConfig.FILE_NAME)))
         val container = SwitchGameContainer(game, input)
         // No finally on this try: Clearwing v3.1.3 unwinds to the finally handler before the catch
         // when both cover the same range (see docs/RUNTIME_GAPS.md), so the catch would never run.

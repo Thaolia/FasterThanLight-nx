@@ -125,6 +125,16 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   = right click, second finger = wheel) fed by a per-frame finger diff of libnx touch state, plus a
   controller cursor (left stick), A/B = left/right button, X = space, Y = enter, D-pad = arrows,
   L/R + right stick = wheel, Plus = escape, Minus = tab.
+- `ControlsConfig` (`controls.ini` next to `ftl.dat`, read once by `SwitchLauncher`): cursor speed,
+  stick dead zone, response curve (`tilt^curve`), right-stick wheel rate and direction, wheel
+  button step, and one action per button (`button.<a|b|x|y|l|r|zl|zr|plus|minus|dpad_*|lstick|
+  rstick> = left_click | right_click | wheel_up | wheel_down | <key> | none`; keys are GLFW codes
+  injected like the pad's other keys). A missing file is written from `ControlsConfig.EXAMPLE`
+  (the defaults, commented); unusable lines are logged with their number and keep the default.
+  `SwitchInput` takes the instance; buttons bound to `left_click` press and release with the
+  button (dragging), the others act on press. JVM tests in `tests/switch/kotlin` (the `switch`
+  module's test source set): the example equals the defaults, bindings parse, bad lines are
+  reported.
 - `SwitchPlatform`: data under `sdmc:/switch/wormhole` (desktop: `./sdmc/switch/wormhole`), touch UI
   on, save transfer through the fixed `continue.sav` next to the data, and the engine's
   `showLoading()` hook routed to `SwitchGameContainer.showLoadingScreen()`: the current screen
