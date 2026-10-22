@@ -21,6 +21,8 @@ it for plain C/C++ projects. Each rule cost at least one build/test round trip t
 - Use ccache as the CMake compiler launcher for both host and devkitA64 builds; never put a
   per-build value (commit hash, date) in a compile definition: every file would miss the cache.
   Put such values in a romfs file instead.
+- devkitPro's `nx_create_nro(... ROMFS dir)` does not depend on the files in that dir: when only
+  romfs changed, the build keeps the old NRO. Delete the `.nro` before each build.
 - Keep the build tree on a native Linux filesystem (ext4), not on `/mnt/c` (9p) under WSL2.
 
 ## Platform behaviour (libnx)
