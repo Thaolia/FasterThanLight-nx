@@ -149,6 +149,7 @@ public class OpenALStreamPlayer {
         // The first BUFFER_COUNT sections are decoded here, on the game thread (LoadStats).
         long start = System.nanoTime();
         startPlayback();
+        LoadStats.phase(LoadStats.PHASE_NONE);
         LoadStats.musicStarts++;
         LoadStats.musicNanos += System.nanoTime() - start;
     }

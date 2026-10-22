@@ -255,6 +255,7 @@ fun patchClearwingRuntime(srcDir: File) {
         "                const auto obj = frame.frame[j].o;\n                if (objects->contains(obj))\n" to
             "                const auto obj = frame.frame[j].o;\n                if (objects->contains(obj) && obj->gcMark >= GC_MARK_START) // Wormhole NX: not objects awaiting wormholeSweepPending\n",
     ))
+    patchFile(File(srcDir, "Clearwing.cpp"), gcPhasePatches)
     patchFile(File(srcDir, "Clearwing.h"), listOf(
         // Config.h defines USE_VALUE_CHECKS / USE_LINE_NUMBERS as true or false, but the macros test
         // them with #ifdef, so the checks were always compiled in. Test the value instead so that
@@ -267,6 +268,23 @@ fun patchClearwingRuntime(srcDir: File) {
             "    ctx->frames[ctx->stackDepth - 1].exceptionFrameDepth = 0; // Wormhole NX: see pushStackFrame",
     ))
 }
+
+// GC phase for the Switch's controller diagnostics (SwitchNative.cpp): 1 while the collector waits
+// for the other Java threads to reach a safepoint, 2 while it marks and sweeps, 0 otherwise; and
+// how long the last collection waited.
+val gcPhasePatches = listOf(
+    "extern \"C\" int64_t wormholeObjectCount() {" to
+        "std::atomic<int> wormholeGcPhase{0}; std::atomic<int64_t> wormholeGcWaitNanos{0}; // Wormhole NX diagnostics\n" +
+        "extern \"C\" int64_t wormholeObjectCount() {",
+    "    auto blockTime = std::chrono::system_clock::now();\n" to
+        "    auto blockTime = std::chrono::system_clock::now();\n    wormholeGcPhase = 1; // Wormhole NX: waiting for the other threads\n",
+    "    auto copyTime = std::chrono::system_clock::now();\n" to
+        "    auto copyTime = std::chrono::system_clock::now();\n" +
+        "    wormholeGcWaitNanos = std::chrono::duration_cast<std::chrono::nanoseconds>(copyTime - blockTime).count();\n" +
+        "    wormholeGcPhase = 2; // Wormhole NX: marking and sweeping\n",
+    "    running = false;\n\n    popStackFrame(ctx, nullptr);" to
+        "    wormholeGcPhase = 0; // Wormhole NX\n    running = false;\n\n    popStackFrame(ctx, nullptr);",
+)
 
 fun patchFile(file: File, patches: List<Pair<String, String>>) {
     var text = file.readText()

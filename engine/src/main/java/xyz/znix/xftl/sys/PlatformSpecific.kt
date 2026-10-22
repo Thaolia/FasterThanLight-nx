@@ -56,6 +56,9 @@ abstract class PlatformSpecific {
      */
     open fun loadingTick() {}
 
+    /** The current step of a load, one of the LoadStats.PHASE_ constants. Default: nothing. */
+    open fun loadPhase(phase: Int) {}
+
     /**
      * Hooks for moving saves in and out of the game on platforms where the
      * save directory isn't directly user-accessible (Android's SAF). Null on

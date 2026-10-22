@@ -325,6 +325,7 @@ class RealSoundManager(private val df: Datafile, context: ResourceContext) : Sou
         // Reading the OGG out of the datafile and parsing its headers counts as the
         // music start, with the first buffers decoded by play() (LoadStats).
         val openStart = System.nanoTime()
+        LoadStats.phase(LoadStats.PHASE_MUSIC)
         val inputStream = VorbisInputStream(df, df[fileName])
         val file = VorbisFile(inputStream, null, 0)
         LoadStats.musicNanos += System.nanoTime() - openStart

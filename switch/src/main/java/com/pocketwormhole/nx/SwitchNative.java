@@ -33,6 +33,9 @@ public final class SwitchNative {
      */
     public static native void serviceSystem();
 
+    /** The current load step (LoadStats.PHASE_*), sampled by the controller diagnostics. */
+    public static native void setLoadPhase(int phase);
+
     public static native void shutdown();
 
     public static native String glVersion();

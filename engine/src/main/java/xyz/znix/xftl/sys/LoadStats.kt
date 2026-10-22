@@ -27,6 +27,18 @@ object LoadStats {
 
     val any: Boolean get() = images != 0 || xmlFiles != 0 || musicStarts != 0
 
+    // What a load is doing right now, for the platform's diagnostics (PlatformSpecific.loadPhase).
+    const val PHASE_NONE = 0
+    const val PHASE_IMAGE_DECODE = 1
+    const val PHASE_IMAGE_UPLOAD = 2
+    const val PHASE_XML = 3
+    const val PHASE_MUSIC = 4
+
+    @JvmStatic
+    fun phase(phase: Int) {
+        PlatformSpecific.INSTANCE.loadPhase(phase)
+    }
+
     fun reset() {
         images = 0
         imageNanos = 0L

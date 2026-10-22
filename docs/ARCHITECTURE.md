@@ -147,7 +147,15 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   libnx reports a different controller set (connected, handheld, style set, attributes, active
   ids), a `touch:` line when fingers rest on the screen for 3 s (a held touch keeps the engine's
   left button down and hides the pad cursor) and when they lift, and a `pad: buttons ... pressed
-  while N finger(s) touch the screen` line for presses made during a touch.
+  while N finger(s) touch the screen` line for presses made during a touch. The applet watchdog
+  also samples the attached / player-1 controller every 100 ms from the HID shared memory and
+  records each disconnect / reconnect with the time into the current frame, the GC phase
+  (`wormholeGcPhase`, patched into `runGC`: waiting for the other Java threads, or marking and
+  sweeping) and the engine's load step (`LoadStats.phase` → `PlatformSpecific.loadPhase` →
+  `SwitchNative.setLoadPhase`: image decode, image upload, XML parse, music start); the game
+  thread logs them as `hid: controller DISCONNECTED at t=… s, … s into the frame, during …`.
+  Collections that waited 100 ms or more for the other threads log `gc: the last collection
+  waited N ms for the other threads to stop`.
 - `NativeLogSink`: engine `Log` → `SwitchNative.log` (stdout / nxlink + `log.txt`).
 - `NativeFloatWriter`: `BulkRenderer.floatWriter` installed by the launcher; `NativeBuffers.putFloats`
   copies an image's 48 vertex floats into the direct buffer with one `memcpy` instead of 48

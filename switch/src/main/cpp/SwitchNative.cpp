@@ -30,6 +30,11 @@
 #include <vector>
 #endif
 
+// Patched into Clearwing.cpp by switch/build.gradle.kts (GC statistics and phase).
+extern std::atomic<int64_t> wormholeGcCount;
+extern std::atomic<int> wormholeGcPhase;
+extern std::atomic<int64_t> wormholeGcWaitNanos;
+
 namespace {
 
 constexpr int MAX_TOUCHES = 16;
@@ -267,9 +272,80 @@ static void runAppletLoop() {
     mutexUnlock(&gAppletLock);
 }
 
+// Controller timeline (diagnostics): the watchdog samples the attached / player-1 controller
+// every 100 ms from the HID shared memory and records each connect / disconnect with what the
+// game was doing at that moment. The game thread logs the events after its next frame.
+static std::atomic<int> gLoadPhase{0};
+static std::atomic<uint64_t> gFrameStartTick{0};
+static uint64_t gStartTick = 0;
+
+struct HidEvent {
+    bool connected;
+    uint64_t tick;
+    uint64_t frameTick;
+    int gcPhase;
+    int loadPhase;
+};
+static HidEvent gHidEvents[16];
+static std::atomic<uint32_t> gHidEventsWritten{0};
+
+static bool controllerConnected() {
+    return hidGetNpadStyleSet(HidNpadIdType_Handheld) != 0 || hidGetNpadStyleSet(HidNpadIdType_No1) != 0;
+}
+
+static void sampleController() {
+    static int last = -1;
+    int connected = controllerConnected() ? 1 : 0;
+    if (connected == last) {
+        return;
+    }
+    if (last != -1) {
+        uint32_t n = gHidEventsWritten.load(std::memory_order_relaxed);
+        HidEvent &e = gHidEvents[n % 16];
+        e.connected = connected != 0;
+        e.tick = armGetSystemTick();
+        e.frameTick = gFrameStartTick;
+        e.gcPhase = wormholeGcPhase;
+        e.loadPhase = gLoadPhase;
+        gHidEventsWritten.store(n + 1, std::memory_order_release);
+    }
+    last = connected;
+}
+
+static void logHidEvents() {
+    static const char *gcNames[] = {"no collection", "collection waiting for the other threads", "collection marking/sweeping"};
+    static const char *loadNames[] = {"no load step", "image decode", "image upload", "XML parse", "music start"};
+    static uint32_t logged = 0;
+    uint32_t written = gHidEventsWritten.load(std::memory_order_acquire);
+    for (; logged < written; logged++) {
+        const HidEvent &e = gHidEvents[logged % 16];
+        int gc = e.gcPhase >= 0 && e.gcPhase <= 2 ? e.gcPhase : 0;
+        int load = e.loadPhase >= 0 && e.loadPhase <= 4 ? e.loadPhase : 0;
+        logf("[INFO] hid: controller %s at t=%.2f s, %.2f s into the frame, during %s, %s",
+             e.connected ? "reconnected" : "DISCONNECTED",
+             armTicksToNs(e.tick - gStartTick) / 1e9, armTicksToNs(e.tick - e.frameTick) / 1e9,
+             gcNames[gc], loadNames[load]);
+    }
+}
+
+// Collections that waited long for the other Java threads to reach a safepoint.
+static void logLongGcWaits() {
+    static int64_t lastCount = 0;
+    int64_t count = wormholeGcCount;
+    if (count == lastCount) {
+        return;
+    }
+    lastCount = count;
+    int64_t waitMs = wormholeGcWaitNanos / 1000000;
+    if (waitMs >= 100) {
+        logf("[INFO] gc: the last collection waited %lld ms for the other threads to stop", (long long) waitMs);
+    }
+}
+
 static void watchdogMain(void *) {
     while (!gWatchdogStop) {
         svcSleepThread(100000000ll);
+        sampleController();
         if (armTicksToNs(armGetSystemTick() - gLastAppletTick) < 250000000ull) {
             continue;
         }
@@ -278,8 +354,14 @@ static void watchdogMain(void *) {
     }
 }
 
+void setLoadPhase(int phase) {
+    gLoadPhase = phase;
+}
+
 void startAppletWatchdog() {
-    gLastAppletTick = armGetSystemTick();
+    gStartTick = armGetSystemTick();
+    gFrameStartTick = gStartTick;
+    gLastAppletTick = gStartTick;
     // Core 1, just above the game thread's priority: it sleeps nearly all the time.
     Result rc = threadCreate(&gWatchdog, watchdogMain, nullptr, nullptr, 0x4000, 0x2B, 1);
     if (R_SUCCEEDED(rc)) {
@@ -319,6 +401,9 @@ bool presentAndContinue() {
     eglSwapBuffers(gDisplay, gSurface);
     runAppletLoop();
     logWatchdogServices();
+    logHidEvents();
+    logLongGcWaits();
+    gFrameStartTick = armGetSystemTick();
     return !gExitDuringLoad;
 }
 
@@ -644,6 +729,9 @@ void startAppletWatchdog() {
 void stopAppletWatchdog() {
 }
 
+void setLoadPhase(int phase) {
+}
+
 // A frame presented outside the game loop (the loading screen): no script step, no frame count.
 // WORMHOLE_DUMP_LOADING=1 dumps each one as frame_loading_NNN.ppm for the headless checks.
 void presentOnly() {
@@ -826,6 +914,10 @@ void SM_com_pocketwormhole_nx_SwitchNative_present(jcontext ctx) {
 
 void SM_com_pocketwormhole_nx_SwitchNative_serviceSystem(jcontext ctx) {
     serviceSystem();
+}
+
+void SM_com_pocketwormhole_nx_SwitchNative_setLoadPhase_int(jcontext ctx, jint phase) {
+    setLoadPhase(phase);
 }
 
 void SM_com_pocketwormhole_nx_SwitchNative_perfFrameParts_long_long(jcontext ctx, jlong updateNanos, jlong renderNanos) {

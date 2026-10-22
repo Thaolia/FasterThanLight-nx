@@ -176,12 +176,15 @@ object TextureLoader {
 
     fun loadImage(context: ResourceContext, stream: InputStream, path: String): Image {
         val start = System.nanoTime()
+        LoadStats.phase(LoadStats.PHASE_IMAGE_DECODE)
         val imageData = ImageDataFactory.getImageDataFor(path)
 
         // Discard the result, we'll get the same thing by calling imageBufferData later
         imageData.loadImage(BufferedInputStream(stream), false, null)
 
+        LoadStats.phase(LoadStats.PHASE_IMAGE_UPLOAD)
         val image = loadImage(context, imageData)
+        LoadStats.phase(LoadStats.PHASE_NONE)
         LoadStats.images++
         LoadStats.imageNanos += System.nanoTime() - start
         return image

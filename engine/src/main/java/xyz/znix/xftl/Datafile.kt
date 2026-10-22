@@ -176,7 +176,9 @@ open class Datafile(val vanilla: IVanillaDatafile, slipstreamMods: List<Slipstre
     fun parseXML(file: FTLFile): Document {
         PlatformSpecific.INSTANCE.loadingTick()
         val start = System.nanoTime()
+        LoadStats.phase(LoadStats.PHASE_XML)
         val document = parseXMLTimed(file)
+        LoadStats.phase(LoadStats.PHASE_NONE)
         LoadStats.xmlFiles++
         LoadStats.xmlNanos += System.nanoTime() - start
         return document

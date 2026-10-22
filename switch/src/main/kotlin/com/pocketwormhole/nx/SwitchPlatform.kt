@@ -42,6 +42,10 @@ object SwitchPlatform : PlatformSpecific() {
         SwitchNative.serviceSystem()
     }
 
+    override fun loadPhase(phase: Int) {
+        SwitchNative.setLoadPhase(phase)
+    }
+
     /** The game loop answers the OS every frame; loads do it at most this often. */
     private const val SERVICE_INTERVAL_NANOS = 100_000_000L
 

@@ -171,6 +171,13 @@ followed read files all along (so `loadingTick` answered the applet loop) and di
 disconnect. Fixed with the applet watchdog thread (`docs/ARCHITECTURE.md`); on Ryujinx it
 answered the system 59 times during the 18.5 s init, logged as one `applet:` line, menu
 unchanged. To confirm on the console: the same modded run, Joy-Cons attached.
+Result on the console (same day): **not fixed**. The watchdog answered the system 12 times
+during the 6.8 s hangar frame (1.9 s collection inside), and `pad: connected=0` followed anyway,
+then a 3.6 s render stall (the dialog) and the reconnection; the run start (6 s, file reads, no
+collection) again did not disconnect. So the applet loop was not the cause. Next build: the
+watchdog samples the controller every 100 ms and logs the exact moment of the disconnect with
+the GC phase (waiting for the other Java threads vs marking) and the load step, plus how long
+each collection waited for the other threads.
 
 ## Desktop Release profile (perf, 2026-10-21)
 
