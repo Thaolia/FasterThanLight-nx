@@ -392,6 +392,9 @@ val nro by tasks.registering {
     description = "Build the Nintendo Switch homebrew NRO with devkitA64"
     dependsOn(transpile)
     doLast {
+        // nx_create_nro does not depend on the romfs files: without this, a build where only romfs
+        // changed (version.txt is rewritten every time) would keep the previous NRO.
+        File(cppDir, "build-switch/$appName.nro").delete()
         bash(
             cppDir,
             "cmake -S . -B build-switch -G Ninja -DCMAKE_BUILD_TYPE=Release $cmakeOptions --toolchain $devkitPro/cmake/Switch.cmake && cmake --build build-switch -j8",
