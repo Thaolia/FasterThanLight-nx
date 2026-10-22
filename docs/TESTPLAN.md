@@ -196,6 +196,14 @@ next build logs the process memory at the disconnect and in every `perf:` line. 
 ended without "Exit requested by the system": quitting hung in `appletMainLoop()` (see
 `docs/ARCHITECTURE.md`, applet loop) and the system killed the process, leaving the controllers
 disconnected in the HOME menu (user report); fixed, with a `Shutdown complete` line to check.
+Next console log (still build `g1d94571-dirty`: the 16:13 NRO had not been copied): two drops,
+both *after* the long frames (hangar 5.6 s, run start 6.3 s), outside any collection or load
+step, while the game thread was blocked in the applet loop (`swap` 18 ms/frame on average in
+that period): the focus may leave before the controllers drop. The watchdog was then blocked on
+the applet-loop mutex too, so its timestamps were late; it now only try-locks, and the timeline
+records focus changes (`applet: FOCUS LOST` / `focus regained`). The user reported no stuck
+controllers after quitting this time, with the old build: that exit hang was a race, fixed in
+`g051d5c5`.
 
 ## Desktop Release profile (perf, 2026-10-21)
 

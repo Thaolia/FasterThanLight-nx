@@ -335,8 +335,10 @@ static std::atomic<int> gLoadPhase{0};
 static std::atomic<uint64_t> gFrameStartTick{0};
 static uint64_t gStartTick = 0;
 
+// kind 0: controller (value 1 connected, 0 not); kind 1: applet focus (AppletFocusState).
 struct HidEvent {
-    bool connected;
+    int kind;
+    int value;
     uint64_t tick;
     uint64_t frameTick;
     int gcPhase;
@@ -351,24 +353,38 @@ static bool controllerConnected() {
     return hidGetNpadStyleSet(HidNpadIdType_Handheld) != 0 || hidGetNpadStyleSet(HidNpadIdType_No1) != 0;
 }
 
+static void recordEvent(int kind, int value) {
+    uint32_t n = gHidEventsWritten.load(std::memory_order_relaxed);
+    HidEvent &e = gHidEvents[n % 16];
+    e.kind = kind;
+    e.value = value;
+    e.tick = armGetSystemTick();
+    e.frameTick = gFrameStartTick;
+    e.gcPhase = wormholeGcPhase;
+    e.loadPhase = gLoadPhase;
+    processMemoryMiB(e.usedMiB, e.totalMiB);
+    gHidEventsWritten.store(n + 1, std::memory_order_release);
+}
+
+// The controller and the applet focus, in the order they change: does the system's controller
+// dialog take the focus before the controllers drop, or after? The focus is libnx's copy, updated
+// whenever an appletMainLoop() call processes a focus message.
 static void sampleController() {
-    static int last = -1;
+    static int lastConnected = -1, lastFocus = -1;
     int connected = controllerConnected() ? 1 : 0;
-    if (connected == last) {
-        return;
+    if (connected != lastConnected) {
+        if (lastConnected != -1) {
+            recordEvent(0, connected);
+        }
+        lastConnected = connected;
     }
-    if (last != -1) {
-        uint32_t n = gHidEventsWritten.load(std::memory_order_relaxed);
-        HidEvent &e = gHidEvents[n % 16];
-        e.connected = connected != 0;
-        e.tick = armGetSystemTick();
-        e.frameTick = gFrameStartTick;
-        e.gcPhase = wormholeGcPhase;
-        e.loadPhase = gLoadPhase;
-        processMemoryMiB(e.usedMiB, e.totalMiB);
-        gHidEventsWritten.store(n + 1, std::memory_order_release);
+    int focus = (int) appletGetFocusState();
+    if (focus != lastFocus) {
+        if (lastFocus != -1) {
+            recordEvent(1, focus);
+        }
+        lastFocus = focus;
     }
-    last = connected;
 }
 
 static void logHidEvents() {
@@ -380,13 +396,22 @@ static void logHidEvents() {
         const HidEvent &e = gHidEvents[logged % 16];
         int gc = e.gcPhase >= 0 && e.gcPhase <= 2 ? e.gcPhase : 0;
         int load = e.loadPhase >= 0 && e.loadPhase <= 4 ? e.loadPhase : 0;
-        logf("[INFO] hid: controller %s at t=%.2f s, %.2f s into the frame, during %s, %s, memory %lld / %lld MiB",
-             e.connected ? "reconnected" : "DISCONNECTED",
-             armTicksToNs(e.tick - gStartTick) / 1e9, armTicksToNs(e.tick - e.frameTick) / 1e9,
+        const char *what;
+        if (e.kind == 0) {
+            what = e.value ? "hid: controller reconnected" : "hid: controller DISCONNECTED";
+        } else {
+            what = e.value == AppletFocusState_InFocus ? "applet: focus regained"
+                 : e.value == AppletFocusState_OutOfFocus ? "applet: FOCUS LOST (a system dialog or library applet is open)"
+                 : "applet: FOCUS LOST (HOME menu or sleep)";
+        }
+        logf("[INFO] %s at t=%.2f s, %.2f s into the frame, during %s, %s, memory %lld / %lld MiB",
+             what, armTicksToNs(e.tick - gStartTick) / 1e9, armTicksToNs(e.tick - e.frameTick) / 1e9,
              gcNames[gc], loadNames[load], (long long) e.usedMiB, (long long) e.totalMiB);
     }
 }
 
+// The watchdog never waits for the mutex: while the game thread sits in appletMainLoop() (out of
+// focus), the watchdog keeps sampling instead of queueing behind it.
 static void watchdogMain(void *) {
     while (!gWatchdogStop && !gExitDuringLoad) {
         svcSleepThread(100000000ll);
@@ -394,7 +419,14 @@ static void watchdogMain(void *) {
         if (armTicksToNs(armGetSystemTick() - gLastAppletTick) < 250000000ull) {
             continue;
         }
-        runAppletLoop();
+        if (!mutexTryLock(&gAppletLock)) {
+            continue;
+        }
+        if (!gExitDuringLoad && !appletMainLoop()) {
+            gExitDuringLoad = true;
+        }
+        gLastAppletTick = armGetSystemTick();
+        mutexUnlock(&gAppletLock);
         gWatchdogServices++;
     }
 }

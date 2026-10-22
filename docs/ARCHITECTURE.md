@@ -159,6 +159,10 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   sweeping) and the engine's load step (`LoadStats.phase` → `PlatformSpecific.loadPhase` →
   `SwitchNative.setLoadPhase`: image decode, image upload, XML parse, music start); the game
   thread logs them as `hid: controller DISCONNECTED at t=… s, … s into the frame, during …`.
+  It also records the application's focus (`appletGetFocusState()`) as `applet: FOCUS LOST …` /
+  `applet: focus regained` lines in the same timeline, to tell whether the system's controller
+  dialog takes the focus before or after the controllers drop; the watchdog only *tries* the
+  applet-loop mutex, so it keeps sampling while the game thread waits out of focus.
   Disconnect lines also give the process memory (malloc in use / heap), which the `perf:`
   line now ends with too (`mem U / T MiB`: what malloc handed out / the heap libnx reserved, which is all of the application's memory; -1 on the desktop).
   Every collection of 300 ms or more logs its split over `runGC`'s own timestamps (both
