@@ -211,6 +211,12 @@ system dialog taking the focus first nor memory pressure. Both drops sit inside 
 frames (end of the 5.6 s hangar frame, middle of the run start). The hangar frame's render phase
 takes 3070 ms on the console against 56 ms on the desktop with the same mods, of which images
 (decode + upload) are 131 ms: next build times texture uploads and draws per slow frame.
+Run with `g14383bb`: the hangar frame's 3.2 s of render hold 31 ms of texture uploads (43, 12 MB),
+0 ms of draws, 108 ms of image loads and a 140 ms collection, so the time is game code; the
+Joy-Cons dropped again near its end and at the run start, and came back (user: "functional
+afterwards"). The log ends with `Shutdown complete` after the in-game QUIT, which exits with code
+0 on the desktop; the user still sees an unclean exit on the console, after our shutdown ran.
+Next build samples the game thread's Java stack during slow frames (`profile:` lines).
 
 ## Desktop Release profile (perf, 2026-10-21)
 

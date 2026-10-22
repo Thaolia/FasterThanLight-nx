@@ -410,12 +410,92 @@ static void logHidEvents() {
     }
 }
 
+// Slow-frame profile: while a frame runs past 200 ms, the watchdog samples the game thread's Java
+// stack every 100 ms (Clearwing keeps each frame's static FrameInfo, whose `method` is the qualified
+// name) and counts the samples per top-three-frames signature. After a frame of 1 s or more the
+// game thread logs the ranking, with the six top frames of each signature's first sample.
+static Context *gGameCtx = nullptr;
+static Mutex gProfileLock;
+struct ProfileEntry {
+    const FrameInfo *frames[6];
+    int count;
+};
+static ProfileEntry gProfile[24];
+static int gProfileEntries = 0;
+static int gProfileSamples = 0;
+
+static void sampleGameStack() {
+    Context *ctx = gGameCtx;
+    if (!ctx || armTicksToNs(armGetSystemTick() - gFrameStartTick) < 200000000ull) {
+        return;
+    }
+    // Racy read of the other thread's stack: FrameInfo objects are static, so a frame changing
+    // under us gives at worst a mislabelled sample.
+    int depth = ctx->stackDepth;
+    if (depth <= 0 || depth > MAX_STACK_DEPTH) {
+        return;
+    }
+    const FrameInfo *top[6] = {};
+    for (int i = 0; i < 6 && depth - 1 - i >= 0; i++) {
+        top[i] = ctx->frames[depth - 1 - i].info;
+    }
+    mutexLock(&gProfileLock);
+    gProfileSamples++;
+    int found = -1;
+    for (int i = 0; i < gProfileEntries; i++) {
+        if (gProfile[i].frames[0] == top[0] && gProfile[i].frames[1] == top[1] && gProfile[i].frames[2] == top[2]) {
+            found = i;
+            break;
+        }
+    }
+    if (found < 0 && gProfileEntries < 24) {
+        found = gProfileEntries++;
+        memcpy(gProfile[found].frames, top, sizeof top);
+        gProfile[found].count = 0;
+    }
+    if (found >= 0) {
+        gProfile[found].count++;
+    }
+    mutexUnlock(&gProfileLock);
+}
+
+static void logFrameProfile(double frameSeconds) {
+    mutexLock(&gProfileLock);
+    if (frameSeconds >= 1.0 && gProfileSamples > 0) {
+        logf("[INFO] profile: %d samples over a %.1f s frame (100 ms apart; top frames, innermost first):",
+             gProfileSamples, frameSeconds);
+        for (int shown = 0; shown < 8; shown++) {
+            int best = -1;
+            for (int i = 0; i < gProfileEntries; i++) {
+                if (gProfile[i].count > 0 && (best < 0 || gProfile[i].count > gProfile[best].count)) {
+                    best = i;
+                }
+            }
+            if (best < 0) {
+                break;
+            }
+            char line[900];
+            int len = snprintf(line, sizeof line, "[INFO] profile:   %3d x", gProfile[best].count);
+            for (int f = 0; f < 6 && gProfile[best].frames[f] && len < (int) sizeof line - 2; f++) {
+                const char *name = gProfile[best].frames[f]->method;
+                len += snprintf(line + len, sizeof line - len, "%s %.120s", f ? " <" : "", name ? name : "?");
+            }
+            logLine(line);
+            gProfile[best].count = 0;
+        }
+    }
+    gProfileEntries = 0;
+    gProfileSamples = 0;
+    mutexUnlock(&gProfileLock);
+}
+
 // The watchdog never waits for the mutex: while the game thread sits in appletMainLoop() (out of
 // focus), the watchdog keeps sampling instead of queueing behind it.
 static void watchdogMain(void *) {
     while (!gWatchdogStop && !gExitDuringLoad) {
         svcSleepThread(100000000ll);
         sampleController();
+        sampleGameStack();
         if (armTicksToNs(armGetSystemTick() - gLastAppletTick) < 250000000ull) {
             continue;
         }
@@ -514,7 +594,9 @@ bool presentAndContinue() {
     logWatchdogServices();
     logHidEvents();
     logLongCollections();
-    gFrameStartTick = armGetSystemTick();
+    uint64_t now = armGetSystemTick();
+    logFrameProfile(armTicksToNs(now - gFrameStartTick) / 1e9);
+    gFrameStartTick = now;
     return !gExitDuringLoad;
 }
 
@@ -1034,6 +1116,9 @@ jbool SM_com_pocketwormhole_nx_SwitchNative_init_int_int_R_boolean(jcontext ctx,
 }
 
 jbool SM_com_pocketwormhole_nx_SwitchNative_update_R_boolean(jcontext ctx) {
+#ifdef __SWITCH__
+    gGameCtx = ctx; // the game thread's Clearwing context, for the slow-frame profile
+#endif
     recordFrame();
     auto sweepStart = std::chrono::steady_clock::now();
     wormholeSweepPending(SWEEP_BUDGET_NANOS);

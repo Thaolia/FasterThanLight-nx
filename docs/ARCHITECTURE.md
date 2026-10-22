@@ -176,6 +176,11 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   applet-loop mutex, so it keeps sampling while the game thread waits out of focus.
   Disconnect lines also give the process memory (malloc in use / heap), which the `perf:`
   line now ends with too (`mem U / T MiB`: what malloc handed out / the heap libnx reserved, which is all of the application's memory; -1 on the desktop).
+  Slow-frame profile (Switch): while a frame runs past 200 ms the watchdog samples the game
+  thread's Java stack every 100 ms (Clearwing's `Context::frames[]`, whose static `FrameInfo`
+  carries the qualified method name; racy but read-only) and counts samples per top-three-frames
+  signature; after a frame of 1 s or more the game thread logs `profile: N samples over a T s
+  frame` and the eight heaviest signatures with their six innermost frames.
   Every collection of 300 ms or more logs its split over `runGC`'s own timestamps (both
   targets): `gc: N ms = wait …, roots …, classes …, statics …, stacks …, deep chains …, collect …`.
 - `NativeLogSink`: engine `Log` → `SwitchNative.log` (stdout / nxlink + `log.txt`).
