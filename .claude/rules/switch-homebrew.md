@@ -60,6 +60,11 @@ it for plain C/C++ projects. Each rule cost at least one build/test round trip t
   `userAppExit()` and closes its services: a log `FILE*` kept open is dead in `userAppExit`;
   reopen the file in append mode there. Exit markers at each stage (atexit handler registered at
   start-up, `userAppExit`) show where a process that "quits with an error" actually died.
+- Before the SD card is unmounted at exit, close every file still open on it (walk newlib's
+  descriptors with `__get_handle(fd)` and `devoptab_list[handle->device]->name`): VM-style code
+  rarely closes what it opened for the whole session (here the mod zips). Also check that no
+  thread you or a library started is still running (`-Wl,--wrap=threadCreate` and
+  `--wrap=__syscall_thread_create` to record them).
 - Returning to the HOME menu with an error popup instead of the Homebrew Menu means the process
   crashed: an NRO run by hbloader exits back to it (`envIsNso()` is false, so libnx does not call
   `ISelfController::Exit`). Ryujinx loads an NRO without hbloader, calls that Exit and does not

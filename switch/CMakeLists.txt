@@ -53,6 +53,8 @@ if(NINTENDO_SWITCH)
         glad openal SDL2 EGL glapi drm_nouveau
         ${ZZIP_LIBRARY} ${FFI_LIBRARY} ZLIB::ZLIB nx
     )
+    # Thread bookkeeping for the exit log (SwitchNative.cpp, logLiveThreads).
+    target_link_options(${PROJECT_NAME} PRIVATE -Wl,--wrap=threadCreate -Wl,--wrap=__syscall_thread_create)
 
     if(DEFINED ENV{APP_TITLE})
         set(NACP_NAME "$ENV{APP_TITLE}")

@@ -19,17 +19,20 @@
 #include <cstdio>
 #include <cstring>
 #include <sys/stat.h>
+#include <algorithm>
+#include <mutex>
+#include <string>
 
 #ifdef __SWITCH__
 #include <switch.h>
 #include <malloc.h>
+#include <sys/iosupport.h>
+#include <unistd.h>
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #else
 #include <SDL2/SDL.h>
-#include <algorithm>
 #include <cstdlib>
-#include <string>
 #include <vector>
 #endif
 
@@ -1145,6 +1148,104 @@ extern "C" void userAppExit(void) {
     romfsExit();
 }
 
+// Every thread the process creates (libnx threadCreate, and pthread / std::thread / C11 thrd, which
+// go through libnx's __syscall_thread_create) is recorded through the linker's --wrap
+// (CMakeLists.txt): handle and entry function. At exit the ones still running are logged; a thread
+// alive when the NRO returns to hbloader keeps running code that is no longer mapped.
+struct TrackedThread {
+    Handle handle;
+    uintptr_t entry;
+    bool pthread;
+};
+static TrackedThread gTracked[128];
+static std::atomic<int> gTrackedCount{0};
+static std::mutex gTrackedLock;
+
+static void trackThread(Handle handle, uintptr_t entry, bool pthread) {
+    std::lock_guard<std::mutex> lock(gTrackedLock);
+    int count = std::min((int) gTrackedCount, 128);
+    for (int i = 0; i < count; i++) {
+        if (gTracked[i].handle == handle) {
+            gTracked[i].entry = entry;
+            gTracked[i].pthread = pthread;
+            return;
+        }
+    }
+    int i = gTrackedCount++;
+    if (i < 128) {
+        gTracked[i] = {handle, entry, pthread};
+    }
+}
+
+struct __pthread_t;
+extern "C" Result __real_threadCreate(Thread *t, ThreadFunc entry, void *arg, void *stack, size_t size, int prio, int cpuid);
+extern "C" Result __wrap_threadCreate(Thread *t, ThreadFunc entry, void *arg, void *stack, size_t size, int prio, int cpuid) {
+    Result rc = __real_threadCreate(t, entry, arg, stack, size, prio, cpuid);
+    if (R_SUCCEEDED(rc)) {
+        trackThread(t->handle, (uintptr_t) entry, false);
+    }
+    return rc;
+}
+
+// libnx's struct __pthread_t starts with its Thread (runtime/newlib.c).
+extern "C" int __real___syscall_thread_create(struct __pthread_t **thread, void *(*func)(void *), void *arg, void *stack, size_t size);
+extern "C" int __wrap___syscall_thread_create(struct __pthread_t **thread, void *(*func)(void *), void *arg, void *stack, size_t size) {
+    int result = __real___syscall_thread_create(thread, func, arg, stack, size);
+    if (result == 0 && *thread) {
+        trackThread(((Thread *) *thread)->handle, (uintptr_t) func, true);
+    }
+    return result;
+}
+
+static void logLiveThreads() {
+    int count = std::min((int) gTrackedCount, 128);
+    int alive = 0;
+    char line[700];
+    int len = 0;
+    for (int i = 0; i < count; i++) {
+        Result rc = svcWaitSynchronizationSingle(gTracked[i].handle, 0);
+        if (R_SUCCEEDED(rc) || R_DESCRIPTION(rc) != KernelError_TimedOut) {
+            continue; // exited (signalled) or handle already closed (joined)
+        }
+        alive++;
+        if (len < (int) sizeof line - 48) {
+            len += snprintf(line + len, sizeof line - len, " image+0x%lx%s", gTracked[i].entry - gImageStart,
+                            gTracked[i].pthread ? " (pthread)" : "");
+        }
+    }
+    char head[96];
+    snprintf(head, sizeof head, "[INFO] exit: %d threads created, %d still running:", (int) gTrackedCount, alive);
+    std::string msg = std::string(head) + (alive ? line : " none");
+    appendLog(msg.c_str());
+}
+
+// Files still open on the SD card when libnx unmounts it (ftl.dat and the mod zips are never
+// closed by the engine): logged with their device, then the sdmc ones are closed first.
+static void closeOpenSdFiles() {
+    int open = 0, closed = 0;
+    char line[600];
+    int len = 0;
+    for (int fd = 3; fd < 1024; fd++) {
+        __handle *handle = __get_handle(fd);
+        if (!handle) {
+            continue;
+        }
+        const devoptab_t *device = devoptab_list[handle->device];
+        const char *name = device && device->name ? device->name : "?";
+        open++;
+        if (len < (int) sizeof line - 24) {
+            len += snprintf(line + len, sizeof line - len, " %d:%s", fd, name);
+        }
+        if (strcmp(name, "sdmc") == 0 && close(fd) == 0) {
+            closed++;
+        }
+    }
+    char head[128];
+    snprintf(head, sizeof head, "[INFO] exit: %d file descriptors open, %d sdmc ones closed:", open, closed);
+    std::string msg = std::string(head) + (open ? line : " none");
+    appendLog(msg.c_str());
+}
+
 // libnx's own __appExit (runtime/init.c, libnx 4.12), same calls in the same order, with markers
 // around the default window teardown; nothing can be logged once the SD card is unmounted.
 extern "C" void __nx_win_exit(void);
@@ -1152,6 +1253,8 @@ extern "C" void __appExit(void) {
     userAppExit();
     appendLog("[INFO] exit: closing the default window (vi)");
     __nx_win_exit();
+    logLiveThreads();
+    closeOpenSdFiles();
     appendLog("[INFO] exit: window closed; unmounting the SD card, then fs, time, hid, applet, sm");
     fsdevUnmountAll();
     fsExit();

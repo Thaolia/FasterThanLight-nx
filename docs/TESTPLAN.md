@@ -238,6 +238,10 @@ Next run (build `g0189837`): no controller dialog any more between loads; the ex
 with the error popup, after `exit: libnx closes its services next` and with no `crash:` line, so
 the failure is in libnx's own teardown (window, fs, hid, applet, sm) or after it. The following
 build splits that teardown with two more markers around the default window.
+Next run (build `g45410de`): the window closes fine (`exit: window closed` logged), so the
+failure is in the unmount, the service exits or the return to hbloader. Ryujinx with the same
+three mods: 4 threads created, none running at exit, but the three mod zips still open on the SD
+card at the unmount; the next build closes them first (the user had suspected the SD unmount).
 
 ## Desktop Release profile (perf, 2026-10-21)
 
