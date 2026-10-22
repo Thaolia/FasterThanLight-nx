@@ -417,12 +417,65 @@ static void logHidEvents() {
 static Context *gGameCtx = nullptr;
 static Mutex gProfileLock;
 struct ProfileEntry {
-    const FrameInfo *frames[6];
+    const char *frames[6]; // method names (string literals in the program image), innermost first
     int count;
 };
 static ProfileEntry gProfile[24];
 static int gProfileEntries = 0;
 static int gProfileSamples = 0;
+
+// Clearwing's generated code keeps every FrameInfo on the native stack (a local of each method);
+// only its method name is a string literal. The other thread's top frames can return while we
+// read them, so: read a FrameInfo only where the memory is mapped and readable, and keep its
+// method name only if it points into the program image (the literal). Dereferencing the
+// FrameInfo pointers later, as the first version did, crashed (null access on Ryujinx).
+static const char kUnknownFrame[] = "?";
+static uint64_t gImageStart = 0, gImageEnd = 0;
+
+static void findProgramImage() {
+    const void *probes[] = {(const void *) &findProgramImage, (const void *) "probe", (const void *) kUnknownFrame,
+                            (const void *) &gImageStart};
+    uint64_t start = UINT64_MAX, end = 0;
+    for (const void *probe : probes) {
+        MemoryInfo info;
+        u32 page;
+        if (R_SUCCEEDED(svcQueryMemory(&info, &page, (u64) probe))) {
+            start = std::min<uint64_t>(start, info.addr);
+            end = std::max<uint64_t>(end, info.addr + info.size);
+        }
+    }
+    if (end > start) {
+        gImageStart = start;
+        gImageEnd = end;
+    }
+    logf("[INFO] profile: program image 0x%llx-0x%llx (%llu MiB)", (unsigned long long) gImageStart,
+         (unsigned long long) gImageEnd, (unsigned long long) ((gImageEnd - gImageStart) >> 20));
+}
+
+static bool inProgramImage(const void *p) {
+    uint64_t a = (uint64_t) p;
+    return a >= gImageStart && a < gImageEnd;
+}
+
+static bool readable(const void *p, size_t size) {
+    MemoryInfo info;
+    u32 page;
+    if (!p || R_FAILED(svcQueryMemory(&info, &page, (u64) p))) {
+        return false;
+    }
+    return (info.perm & Perm_R) && (u64) p + size <= info.addr + info.size;
+}
+
+static const char *frameName(const FrameInfo *info) {
+    if (!info) {
+        return nullptr;
+    }
+    if (!readable(info, sizeof(FrameInfo))) {
+        return kUnknownFrame;
+    }
+    const char *name = info->method;
+    return inProgramImage(name) ? name : kUnknownFrame;
+}
 
 static void sampleGameStack() {
     Context *ctx = gGameCtx;
@@ -435,9 +488,9 @@ static void sampleGameStack() {
     if (depth <= 0 || depth > MAX_STACK_DEPTH) {
         return;
     }
-    const FrameInfo *top[6] = {};
+    const char *top[6] = {};
     for (int i = 0; i < 6 && depth - 1 - i >= 0; i++) {
-        top[i] = ctx->frames[depth - 1 - i].info;
+        top[i] = frameName(ctx->frames[depth - 1 - i].info);
     }
     mutexLock(&gProfileLock);
     gProfileSamples++;
@@ -477,8 +530,7 @@ static void logFrameProfile(double frameSeconds) {
             char line[900];
             int len = snprintf(line, sizeof line, "[INFO] profile:   %3d x", gProfile[best].count);
             for (int f = 0; f < 6 && gProfile[best].frames[f] && len < (int) sizeof line - 2; f++) {
-                const char *name = gProfile[best].frames[f]->method;
-                len += snprintf(line + len, sizeof line - len, "%s %.120s", f ? " <" : "", name ? name : "?");
+                len += snprintf(line + len, sizeof line - len, "%s %.120s", f ? " <" : "", gProfile[best].frames[f]);
             }
             logLine(line);
             gProfile[best].count = 0;
@@ -550,6 +602,7 @@ bool showStatusOverlay() {
 }
 
 void startAppletWatchdog() {
+    findProgramImage();
     gStartTick = armGetSystemTick();
     gFrameStartTick = gStartTick;
     gLastAppletTick = gStartTick;

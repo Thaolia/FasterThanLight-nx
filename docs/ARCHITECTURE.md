@@ -178,7 +178,9 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   line now ends with too (`mem U / T MiB`: what malloc handed out / the heap libnx reserved, which is all of the application's memory; -1 on the desktop).
   Slow-frame profile (Switch): while a frame runs past 200 ms the watchdog samples the game
   thread's Java stack every 100 ms (Clearwing's `Context::frames[]`, whose static `FrameInfo`
-  carries the qualified method name; racy but read-only) and counts samples per top-three-frames
+  carries the qualified method name; the generated code keeps every `FrameInfo` on the native
+  stack, so a frame is read only where `svcQueryMemory` says the memory is readable and its name
+  kept only if it points into the program image, the string literal) and counts samples per top-three-frames
   signature; after a frame of 1 s or more the game thread logs `profile: N samples over a T s
   frame` and the eight heaviest signatures with their six innermost frames.
   Every collection of 300 ms or more logs its split over `runGC`'s own timestamps (both
