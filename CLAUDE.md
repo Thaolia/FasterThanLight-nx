@@ -79,6 +79,8 @@ with Clearwing VM. The approved phase plan and its gates are in
 
 ## Routing
 
+- Switch / libnx / Clearwing pitfalls, reusable in other homebrew projects → `.claude/rules/switch-homebrew.md`
+  (loaded automatically; extend it when a new pitfall costs a round trip).
 - Build pipeline, native conventions, GC knobs, libffi recipe → `docs/ARCHITECTURE.md`.
 - What differs from upstream and why → `docs/PORTING_NOTES.md`.
 - Missing JDK APIs and Clearwing quirks → `docs/RUNTIME_GAPS.md`.
