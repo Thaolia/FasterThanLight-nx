@@ -112,6 +112,7 @@ class PipelineTest {
 
         val result = withHeadlessPlatform { Verifier.verify(dat, out) }
         assertEquals(result.summary, emptyList<String>(), result.problems)
+        assertTrue("a mostly untranslated mod must say which events stay English", result.englishLeft.isNotEmpty())
 
         withHeadlessPlatform {
             val mod = SlipstreamZipMod(out)

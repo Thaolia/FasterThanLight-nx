@@ -1,5 +1,6 @@
 package com.pocketwormhole.l10n
 
+import org.jdom2.filter.Filters
 import xyz.znix.xftl.BlueprintManager
 import xyz.znix.xftl.Datafile
 import xyz.znix.xftl.Translator
@@ -13,7 +14,7 @@ import java.io.File
  * what the game would see. Needs [withHeadlessPlatform].
  */
 object Verifier {
-    class Result(val problems: List<String>, val summary: String)
+    class Result(val problems: List<String>, val summary: String, val englishLeft: List<String>)
 
     fun verify(datFile: File, mod: File): Result {
         val vanilla = VanillaDatafile(datFile)
@@ -54,6 +55,20 @@ object Verifier {
                 if (a != b) problems += "$path: structure differs from vanilla"
             }
 
+            // What the player will still read in English: event texts the mod leaves as they were
+            val englishLeft = ArrayList<String>()
+            var eventTexts = 0
+            var eventTextsLeft = 0
+            for (name in TranslationPipeline.EVENT_FILES) {
+                for (element in dfEn.parseXML(dfEn["data/$name.xml"]).rootElement.children) {
+                    val keys = element.getDescendants(Filters.element("text")).toList().mapNotNull { it.getAttributeValue("id") }
+                    val same = keys.count { en.containsKey(it) && fr[it] == en[it] }
+                    eventTexts += keys.size
+                    eventTextsLeft += same
+                    if (same > 0) englishLeft += "$name ${element.name}|${element.getAttributeValue("name") ?: ""}: $same of ${keys.size}"
+                }
+            }
+
             // The event loader resolves every textList and reference: it throws on a broken one
             val eventsEn = EventManager(dfEn, Translator(dfEn, "en"), BlueprintManager(dfEn, true)).eventNames.size
             val eventsFr = EventManager(dfFr, Translator(dfFr, "en"), BlueprintManager(dfFr, true)).eventNames.size
@@ -62,7 +77,8 @@ object Verifier {
             return Result(
                 problems,
                 "$changed of ${en.size} texts differ from the English, $eventsFr events load, " +
-                        "${problems.size} problem(s)"
+                        "$eventTextsLeft of $eventTexts event texts are still English, ${problems.size} problem(s)",
+                englishLeft
             )
         } finally {
             modZip.close()

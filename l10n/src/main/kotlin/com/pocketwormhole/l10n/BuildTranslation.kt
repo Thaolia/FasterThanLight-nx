@@ -12,7 +12,9 @@ fun main(args: Array<String>) {
     val report = withHeadlessPlatform { TranslationPipeline(File(options.one("dat"))).build(sources, out) }
 
     print(report.render())
-    println("Wrote $out")
+    val full = File(out.path + ".report.txt")
+    full.writeText(report.render(Int.MAX_VALUE))
+    println("Wrote $out (every entry kept in English is listed in ${full.name})")
     println("Install: copy it to sdmc:/switch/wormhole/ProjectWormhole/mods/ and put '${out.name}' on the")
     println("FIRST line of mods/order.txt (a later mod that patches the same text files then still applies).")
     println("Language: $lang")

@@ -45,7 +45,8 @@ class Report {
 
     val totalTranslated: Int get() = files.values.sumOf { it.translated }
 
-    fun render(): String = buildString {
+    /** The report, with at most [maxListed] entries per list (the full lists go to a file). */
+    fun render(maxListed: Int = MAX_LISTED): String = buildString {
         for (f in files.values) {
             append(f.path.padEnd(34))
             if (f.untouched) {
@@ -63,12 +64,12 @@ class Report {
             appendLine(if (f.written) " -> written" else " -> not written")
         }
         for (f in files.values) {
-            listing("token mismatch (kept in English)", f.path, f.tokenMismatch)
-            listing("structure mismatch (kept in English)", f.path, f.structureMismatch)
-            listing("no counterpart in the translation (kept in English)", f.path, f.unmatched)
-            listing("keys translated twice differently (first kept)", f.path, f.conflicts)
-            listing("invalid XML text (kept in English)", f.path, f.invalid)
-            listing("suspect encoding", f.path, f.suspectEncoding)
+            listing("token mismatch (kept in English)", f.path, f.tokenMismatch, maxListed)
+            listing("structure mismatch (kept in English)", f.path, f.structureMismatch, maxListed)
+            listing("no counterpart in the translation (kept in English)", f.path, f.unmatched, maxListed)
+            listing("keys translated twice differently (first kept)", f.path, f.conflicts, maxListed)
+            listing("invalid XML text (kept in English)", f.path, f.invalid, maxListed)
+            listing("suspect encoding", f.path, f.suspectEncoding, maxListed)
         }
         val substituted = merged { it.substituted }
         if (substituted.isNotEmpty()) {
@@ -81,10 +82,10 @@ class Report {
         appendLine("total translated entries: $totalTranslated")
     }
 
-    private fun StringBuilder.listing(what: String, path: String, items: List<String>) {
+    private fun StringBuilder.listing(what: String, path: String, items: List<String>, maxListed: Int) {
         if (items.isEmpty()) return
-        val shown = items.take(MAX_LISTED).joinToString(", ")
-        val more = if (items.size > MAX_LISTED) ", ... (${items.size} in all)" else ""
+        val shown = items.take(maxListed).joinToString(", ")
+        val more = if (items.size > maxListed) ", ... (${items.size} in all)" else ""
         appendLine("$path: $what: $shown$more")
     }
 
