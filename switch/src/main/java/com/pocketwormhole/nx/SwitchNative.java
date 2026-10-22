@@ -36,6 +36,18 @@ public final class SwitchNative {
     /** The current load step (LoadStats.PHASE_*), sampled by the controller diagnostics. */
     public static native void setLoadPhase(int phase);
 
+    /** Battery charge in percent, or -1 when unknown (desktop without a battery, psm unavailable). */
+    public static native int batteryPercent();
+
+    /** True while a charger is connected. */
+    public static native boolean batteryCharging();
+
+    /**
+     * Whether to draw the battery / FPS overlay: always on the Switch; on the desktop only with
+     * WORMHOLE_STATUS_OVERLAY set, so the replays' reference frames stay comparable.
+     */
+    public static native boolean showStatusOverlay();
+
     public static native void shutdown();
 
     public static native String glVersion();

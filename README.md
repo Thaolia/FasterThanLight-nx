@@ -80,7 +80,8 @@ files (or unpacked directories) placed there and listed one per line in
 `ProjectWormhole/mods/order.txt`; without that file no mod is loaded.
 
 A "LOADING..." label shows while the game starts, enters the hangar, starts or resumes a run
-and changes beacon: the console loads everything synchronously, so those are pauses.
+and changes beacon: the console loads everything synchronously, so those are pauses. The top-right
+corner shows the battery level (`+` while charging, red at 15 % and below) and the frame rate.
 
 Controls: touch as on Android (tap, long press = right click, two fingers = wheel); left stick
 moves a cursor drawn with FTL's own pointer, A = left click, B = right click, X = space (pause),

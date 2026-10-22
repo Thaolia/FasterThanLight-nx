@@ -365,6 +365,40 @@ void setLoadPhase(int phase) {
     gLoadPhase = phase;
 }
 
+static bool gPsmReady = false;
+
+void initBattery() {
+    Result rc = psmInitialize();
+    gPsmReady = R_SUCCEEDED(rc);
+    if (!gPsmReady) {
+        logf("[WARN] psm unavailable (0x%x): no battery level in the status overlay", rc);
+    }
+}
+
+void exitBattery() {
+    if (gPsmReady) {
+        psmExit();
+        gPsmReady = false;
+    }
+}
+
+int batteryPercent() {
+    u32 percent = 0;
+    if (!gPsmReady || R_FAILED(psmGetBatteryChargePercentage(&percent))) {
+        return -1;
+    }
+    return (int) percent;
+}
+
+bool batteryCharging() {
+    PsmChargerType type = PsmChargerType_Unconnected;
+    return gPsmReady && R_SUCCEEDED(psmGetChargerType(&type)) && type != PsmChargerType_Unconnected;
+}
+
+bool showStatusOverlay() {
+    return true;
+}
+
 void startAppletWatchdog() {
     gStartTick = armGetSystemTick();
     gFrameStartTick = gStartTick;
@@ -740,6 +774,27 @@ void stopAppletWatchdog() {
 void setLoadPhase(int phase) {
 }
 
+void initBattery() {
+}
+
+void exitBattery() {
+}
+
+int batteryPercent() {
+    int percent = -1;
+    SDL_GetPowerInfo(nullptr, &percent);
+    return percent;
+}
+
+bool batteryCharging() {
+    SDL_PowerState state = SDL_GetPowerInfo(nullptr, nullptr);
+    return state == SDL_POWERSTATE_CHARGING || state == SDL_POWERSTATE_CHARGED;
+}
+
+bool showStatusOverlay() {
+    return getenv("WORMHOLE_STATUS_OVERLAY") != nullptr;
+}
+
 // A frame presented outside the game loop (the loading screen): no script step, no frame count.
 // WORMHOLE_DUMP_LOADING=1 dumps each one as frame_loading_NNN.ppm for the headless checks.
 void presentOnly() {
@@ -899,6 +954,7 @@ jbool SM_com_pocketwormhole_nx_SwitchNative_init_int_int_R_boolean(jcontext ctx,
         return false;
     }
     initInput();
+    initBattery();
     startAppletWatchdog();
     glViewport(0, 0, gWidth, gHeight);
     return true;
@@ -928,6 +984,18 @@ void SM_com_pocketwormhole_nx_SwitchNative_setLoadPhase_int(jcontext ctx, jint p
     setLoadPhase(phase);
 }
 
+jint SM_com_pocketwormhole_nx_SwitchNative_batteryPercent_R_int(jcontext ctx) {
+    return batteryPercent();
+}
+
+jbool SM_com_pocketwormhole_nx_SwitchNative_batteryCharging_R_boolean(jcontext ctx) {
+    return batteryCharging();
+}
+
+jbool SM_com_pocketwormhole_nx_SwitchNative_showStatusOverlay_R_boolean(jcontext ctx) {
+    return showStatusOverlay();
+}
+
 void SM_com_pocketwormhole_nx_SwitchNative_perfFrameParts_long_long(jcontext ctx, jlong updateNanos, jlong renderNanos) {
     gUpdateNanos += updateNanos;
     gRenderNanos += renderNanos;
@@ -935,6 +1003,7 @@ void SM_com_pocketwormhole_nx_SwitchNative_perfFrameParts_long_long(jcontext ctx
 
 void SM_com_pocketwormhole_nx_SwitchNative_shutdown(jcontext ctx) {
     stopAppletWatchdog();
+    exitBattery();
     shutdownGraphics();
     if (gLog) {
         fclose(gLog);

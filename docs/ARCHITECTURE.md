@@ -157,6 +157,14 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   Every collection of 300 ms or more logs its split over `runGC`'s own timestamps (both
   targets): `gc: N ms = wait …, roots …, classes …, statics …, stacks …, deep chains …, collect …`.
 - `NativeLogSink`: engine `Log` → `SwitchNative.log` (stdout / nxlink + `log.txt`).
+- Status overlay (`SwitchGameContainer.drawStatusOverlay`, drawn after the game and under the pad
+  cursor): battery percent from `psm` (`SwitchNative.batteryPercent`/`batteryCharging`, read every
+  5 s; SDL power info on the desktop) and the frames counted over one-second windows, yellow on a
+  70 % black box in the top-right corner, red when the battery is at 15 % or less and not
+  charging. Text in FTL's `fonts/JustinFont12Bold.font` once the game content exists (the baked
+  Roboto has no `%` nor `+`; it is the fallback, without them, on the ftl.dat-selection screen).
+  Always on on the Switch; on the desktop only with `WORMHOLE_STATUS_OVERLAY` set, so the replays'
+  reference frames stay comparable.
 - Build identity: the transpile task writes `romfs/version.txt` (`<app> <version>, commit
   <git describe --always --dirty>, built <local time>`) and `SwitchLauncher` logs it as
   `Build: …` right after the GL context, so every `log.txt` says which build wrote it (two

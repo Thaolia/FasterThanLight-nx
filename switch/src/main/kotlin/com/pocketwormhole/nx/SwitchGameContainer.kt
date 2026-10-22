@@ -44,6 +44,21 @@ class SwitchGameContainer(
         SILFontLoader(ResourceContext(), null, data).apply { scale = LOADING_SCALE.f }
     }
 
+    // Status overlay (battery and FPS, top right): FTL's own JustinFont12Bold once ftl.dat is
+    // loaded (the baked Roboto has no '%' nor '+'), the Roboto glyphs at 1x before that.
+    private val robotoStatusFont: SILFontLoader by lazy { SILFontLoader(loadingFont) }
+    private var ftlStatusFont: SILFontLoader? = null
+    private var ftlStatusFontFailed = false
+    private val statusEnabled = SwitchNative.showStatusOverlay()
+    private var statusText = ""
+    private var statusLowBattery = false
+    private var fpsFrames = 0
+    private var fpsWindowStart = 0L
+    private var fps = 0
+    private var batteryPollAt = 0L
+    private var batteryPercent = -1
+    private var batteryCharging = false
+
     fun run() {
         BulkColourRenderer.onContextRecreated()
         BulkImageRenderer.onContextRecreated()
@@ -100,6 +115,7 @@ class SwitchGameContainer(
                 g.recoverFromAbortedRender()
             }
 
+            drawStatusOverlay()
             drawPadCursor()
             g.flushImages()
             input.markRendered()
@@ -132,6 +148,72 @@ class SwitchGameContainer(
     }
 
     /**
+     * Battery level and frame rate in the top-right corner, yellow on a dark box (red when the
+     * battery is low and not charging). The frame rate is counted over one-second windows and the
+     * battery read every 5 s; the text is rebuilt only when one of them changes.
+     */
+    private fun drawStatusOverlay() {
+        if (!statusEnabled) return
+        val now = System.nanoTime()
+        fpsFrames++
+        if (fpsWindowStart == 0L) {
+            fpsWindowStart = now
+        } else if (now - fpsWindowStart >= 1_000_000_000L) {
+            fps = ((fpsFrames * 1_000_000_000L + (now - fpsWindowStart) / 2) / (now - fpsWindowStart)).toInt()
+            fpsFrames = 0
+            fpsWindowStart = now
+            statusText = ""
+        }
+        if (now >= batteryPollAt) {
+            batteryPollAt = now + BATTERY_POLL_NANOS
+            batteryPercent = SwitchNative.batteryPercent()
+            batteryCharging = SwitchNative.batteryCharging()
+            statusText = ""
+        }
+        val ftlFont = ftlStatusFont()
+        if (statusText.isEmpty()) {
+            // The Roboto fallback has neither '%' nor '+'.
+            val percent = if (ftlFont != null) "%" else ""
+            val charging = if (ftlFont != null) "+" else " CHG"
+            val battery = when {
+                batteryPercent < 0 -> ""
+                batteryCharging -> "BAT $batteryPercent$percent$charging   "
+                else -> "BAT $batteryPercent$percent   "
+            }
+            statusText = battery + "$fps FPS"
+            statusLowBattery = batteryPercent in 0..LOW_BATTERY_PERCENT && !batteryCharging
+        }
+
+        g.loadIdentityMatrix()
+        val font = ftlFont ?: robotoStatusFont
+        val boxWidth = font.getWidth(statusText) + 2 * STATUS_PAD
+        val boxHeight = ROBOTO_CAP_HEIGHT + 2 * STATUS_PAD
+        val boxX = GAME_W - STATUS_MARGIN - boxWidth
+        val boxY = STATUS_MARGIN
+        g.colour = STATUS_BACKGROUND
+        g.fillRect(boxX.f, boxY.f, boxWidth.f, boxHeight.f)
+        val colour = if (statusLowBattery) STATUS_LOW else STATUS_TEXT
+        font.drawString((boxX + STATUS_PAD).f, (boxY + STATUS_PAD + ROBOTO_CAP_HEIGHT).f, statusText, colour)
+    }
+
+    /** JustinFont12Bold from the game data, loaded once the game content exists. */
+    private fun ftlStatusFont(): SILFontLoader? {
+        ftlStatusFont?.let { return it }
+        if (ftlStatusFontFailed) return null
+        val datafile = game.gameContent?.datafile ?: return null
+        val file = datafile.getOrNull(STATUS_FONT)
+        if (file == null) {
+            ftlStatusFontFailed = true
+            Log.warn("$STATUS_FONT missing from the game data: the status overlay keeps the Roboto font")
+            return null
+        }
+        val font = SILFontLoader(ResourceContext(), datafile, file)
+        ftlStatusFont = font
+        statusText = ""
+        return font
+    }
+
+    /**
      * Draws the current screen again with a "LOADING..." label and presents it, right before a
      * long synchronous load (PlatformSpecific.showLoading): the player sees the label instead
      * of a frozen frame. Before game.init there is no screen yet, so the label sits alone.
@@ -151,10 +233,11 @@ class SwitchGameContainer(
 
         g.loadIdentityMatrix()
         val font = loadingFont
-        // getWidth follows the font's scale; the vertical metrics do not.
+        // getWidth follows the font's scale; the label is capitals only, so its height is the
+        // cap height and its baseline sits at the bottom of that.
         val textWidth = font.getWidth(LOADING_TEXT)
-        val textHeight = font.lineSpacing * LOADING_SCALE
-        val baseline = font.baselineToTop * LOADING_SCALE
+        val textHeight = ROBOTO_CAP_HEIGHT * LOADING_SCALE
+        val baseline = textHeight
         if (gameInitialised) {
             // Bottom-right corner, over whatever the screen shows.
             val boxWidth = textWidth + 2 * LOADING_PAD
@@ -165,7 +248,7 @@ class SwitchGameContainer(
             g.fillRect(boxX, boxY, boxWidth, boxHeight)
             font.drawString((boxX + LOADING_PAD).f, (boxY + LOADING_PAD + baseline).f, LOADING_TEXT, Colour.white)
         } else {
-            font.drawString((GAME_W - textWidth) / 2f, (GAME_H + baseline) / 2f, LOADING_TEXT, Colour.white)
+            font.drawString((GAME_W - textWidth) / 2f, (GAME_H + textHeight) / 2f, LOADING_TEXT, Colour.white)
         }
         g.flushImages()
         SwitchNative.present()
@@ -210,6 +293,20 @@ class SwitchGameContainer(
         private const val SLOW_FRAME_NANOS = 80_000_000L
 
         private const val LOADING_TEXT = "LOADING..."
+
+        // Height of a capital of the baked Roboto at 1x, measured on the desktop dumps: its
+        // header gives no usable baseline (baselineToTop is ~0), and drawString takes the baseline.
+        // JustinFont12Bold's capitals and digits are 12 px too (ftl.dat glyph table).
+        private const val ROBOTO_CAP_HEIGHT = 12
+
+        private const val STATUS_FONT = "fonts/JustinFont12Bold.font"
+        private const val STATUS_PAD = 4
+        private const val STATUS_MARGIN = 2
+        private const val LOW_BATTERY_PERCENT = 15
+        private const val BATTERY_POLL_NANOS = 5_000_000_000L
+        private val STATUS_BACKGROUND = Colour(0f, 0f, 0f, 0.7f)
+        private val STATUS_TEXT = Colour(1f, 0.9f, 0.1f, 1f)
+        private val STATUS_LOW = Colour(1f, 0.3f, 0.3f, 1f)
         private const val LOADING_SCALE = 2
         private const val LOADING_PAD = 8
         private const val LOADING_MARGIN = 24

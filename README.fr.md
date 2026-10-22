@@ -80,7 +80,8 @@ fichiers Slipstream `.ftl` (ou des dossiers décompressés) déposés là et lis
 
 Une étiquette « LOADING... » s'affiche pendant le démarrage, l'entrée dans le hangar, le début ou
 la reprise d'une partie et les sauts de balise : la console charge tout de façon synchrone, ce
-sont des pauses.
+sont des pauses. Le coin supérieur droit affiche le niveau de batterie (`+` en charge, en rouge
+à 15 % et moins) et les FPS.
 
 Commandes : tactile comme sur Android (tap, appui long = clic droit, deux doigts = molette) ;
 le stick gauche déplace un curseur dessiné avec le pointeur de FTL, A = clic gauche, B = clic
