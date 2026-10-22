@@ -1110,15 +1110,17 @@ jbool SM_com_pocketwormhole_nx_SwitchNative_init_int_int_R_boolean(jcontext ctx,
     }
     initInput();
     initBattery();
+#ifdef __SWITCH__
+    // The game thread's Clearwing context, for the slow-frame profile; set before the watchdog
+    // starts so game.init (the first "frame") is profiled too.
+    gGameCtx = ctx;
+#endif
     startAppletWatchdog();
     glViewport(0, 0, gWidth, gHeight);
     return true;
 }
 
 jbool SM_com_pocketwormhole_nx_SwitchNative_update_R_boolean(jcontext ctx) {
-#ifdef __SWITCH__
-    gGameCtx = ctx; // the game thread's Clearwing context, for the slow-frame profile
-#endif
     recordFrame();
     auto sweepStart = std::chrono::steady_clock::now();
     wormholeSweepPending(SWEEP_BUDGET_NANOS);
