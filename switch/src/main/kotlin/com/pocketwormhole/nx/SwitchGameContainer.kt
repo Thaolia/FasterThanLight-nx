@@ -141,6 +141,14 @@ class SwitchGameContainer(
             }
             input.pollNative()
         }
+
+        // Release the game's GL resources while the context still exists (SwitchLauncher then
+        // calls SwitchNative.shutdown for audio, threads and EGL).
+        try {
+            game.shutdown()
+        } catch (ex: Exception) {
+            Log.error("Exception while shutting the game down", ex)
+        }
     }
 
     override fun exit() {

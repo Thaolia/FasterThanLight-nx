@@ -141,7 +141,12 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   0x2B, started by `init`, joined by `shutdown`) runs `appletMainLoop()` whenever the game thread
   has not for 250 ms, which covers the steps that read no file (the hardware log showed the
   disconnect right after a single 3.3 s collection, while a 6.7 s run start that read files did
-  not disconnect). An exit request seen by either is returned by the next `update()`; after a
+  not disconnect). An exit request seen by either is returned by the next `update()`, and from
+  then on neither calls `appletMainLoop()` again (the application is in the background by then and
+  the call would wait forever for focus: the first watchdog builds hung there on HOME → close, so
+  the system killed the process); the watchdog thread ends. Shutdown then runs
+  `MainGame.shutdown()` (GL resources), stops the watchdog, closes OpenAL (context, then device,
+  which joins openal-soft's SDL audio thread), `psm` and EGL, and logs `Shutdown complete`. After a
   covered freeze of ~0.5 s or more `log.txt` gets `applet: the watchdog answered the system N time(s)`.
 - Controller diagnostics (Switch only, `SwitchNative.cpp`): `log.txt` gets a `pad:` line whenever
   libnx reports a different controller set (connected, handheld, style set, attributes, active
@@ -154,6 +159,8 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   sweeping) and the engine's load step (`LoadStats.phase` → `PlatformSpecific.loadPhase` →
   `SwitchNative.setLoadPhase`: image decode, image upload, XML parse, music start); the game
   thread logs them as `hid: controller DISCONNECTED at t=… s, … s into the frame, during …`.
+  Disconnect lines also give the process memory (`svcGetInfo` used / total), which the `perf:`
+  line now ends with too (`mem U / T MiB`; -1 on the desktop).
   Every collection of 300 ms or more logs its split over `runGC`'s own timestamps (both
   targets): `gc: N ms = wait …, roots …, classes …, statics …, stacks …, deep chains …, collect …`.
 - `NativeLogSink`: engine `Log` → `SwitchNative.log` (stdout / nxlink + `log.txt`).

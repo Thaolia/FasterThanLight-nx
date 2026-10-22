@@ -187,6 +187,15 @@ with the same two mods (copies under the session scratchpad) the only collection
 replay took 170 ms for 1.9 M objects; the desktop hangar replay triggers none. Next console run
 logs the collection's split (`gc: … ms = wait, roots, classes, statics, stacks, deep chains,
 collect`) to find the slow step.
+Next console run (build `g1d94571-dirty`): the hangar collection took only 138 ms, and the
+Joy-Cons still dropped, 6.3 s into the 7 s hangar frame, **outside any collection, during an
+image decode**, and did not come back. So neither the applet loop nor the collection is the
+cause; the one constant over five logs is the modded hangar frame (40 images, 2.1 to 4.8 s of
+decoding with FTL_Complete_Remaster's art, while the run start's 162 images take ~0.3 s). The
+next build logs the process memory at the disconnect and in every `perf:` line. The same log
+ended without "Exit requested by the system": quitting hung in `appletMainLoop()` (see
+`docs/ARCHITECTURE.md`, applet loop) and the system killed the process, leaving the controllers
+disconnected in the HOME menu (user report); fixed, with a `Shutdown complete` line to check.
 
 ## Desktop Release profile (perf, 2026-10-21)
 

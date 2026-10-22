@@ -10,6 +10,8 @@
 
 #include <glad/glad.h>
 
+#include <AL/al.h>
+#include <AL/alc.h>
 #include <atomic>
 #include <chrono>
 #include <cstdarg>
@@ -74,6 +76,35 @@ void logf(const char *fmt, ...) {
     vsnprintf(buf, sizeof(buf), fmt, args);
     va_end(args);
     logLine(buf);
+}
+
+// The process's memory in MiB (used, and what the system allows it); -1 when unknown (desktop).
+void processMemoryMiB(int64_t &used, int64_t &total) {
+    used = -1;
+    total = -1;
+#ifdef __SWITCH__
+    u64 value = 0;
+    if (R_SUCCEEDED(svcGetInfo(&value, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0))) {
+        used = (int64_t) (value / (1024 * 1024));
+    }
+    if (R_SUCCEEDED(svcGetInfo(&value, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0))) {
+        total = (int64_t) (value / (1024 * 1024));
+    }
+#endif
+}
+
+// Closes OpenAL (context, then device) so the audio backend's thread stops before the process
+// exits: closing the device closes openal-soft's SDL audio device and joins its thread.
+void shutdownAudio() {
+    ALCcontext *context = alcGetCurrentContext();
+    if (context) {
+        ALCdevice *device = alcGetContextsDevice(context);
+        alcMakeContextCurrent(nullptr);
+        alcDestroyContext(context);
+        if (device) {
+            alcCloseDevice(device);
+        }
+    }
 }
 
 // The split of each collection of 300 ms or more (runGC's own timestamps, patched in).
@@ -284,9 +315,12 @@ static std::atomic<int> gWatchdogServices{0};
 static Thread gWatchdog;
 static bool gWatchdogStarted = false;
 
+// Once one call has seen the exit request, none may run again: the application is then in the
+// background, and appletMainLoop() would wait forever for a focus that never comes, so the game
+// never reached its shutdown and the system killed the process (controllers left disconnected).
 static void runAppletLoop() {
     mutexLock(&gAppletLock);
-    if (!appletMainLoop()) {
+    if (!gExitDuringLoad && !appletMainLoop()) {
         gExitDuringLoad = true;
     }
     gLastAppletTick = armGetSystemTick();
@@ -306,6 +340,8 @@ struct HidEvent {
     uint64_t frameTick;
     int gcPhase;
     int loadPhase;
+    int64_t usedMiB;
+    int64_t totalMiB;
 };
 static HidEvent gHidEvents[16];
 static std::atomic<uint32_t> gHidEventsWritten{0};
@@ -328,6 +364,7 @@ static void sampleController() {
         e.frameTick = gFrameStartTick;
         e.gcPhase = wormholeGcPhase;
         e.loadPhase = gLoadPhase;
+        processMemoryMiB(e.usedMiB, e.totalMiB);
         gHidEventsWritten.store(n + 1, std::memory_order_release);
     }
     last = connected;
@@ -342,15 +379,15 @@ static void logHidEvents() {
         const HidEvent &e = gHidEvents[logged % 16];
         int gc = e.gcPhase >= 0 && e.gcPhase <= 2 ? e.gcPhase : 0;
         int load = e.loadPhase >= 0 && e.loadPhase <= 4 ? e.loadPhase : 0;
-        logf("[INFO] hid: controller %s at t=%.2f s, %.2f s into the frame, during %s, %s",
+        logf("[INFO] hid: controller %s at t=%.2f s, %.2f s into the frame, during %s, %s, memory %lld / %lld MiB",
              e.connected ? "reconnected" : "DISCONNECTED",
              armTicksToNs(e.tick - gStartTick) / 1e9, armTicksToNs(e.tick - e.frameTick) / 1e9,
-             gcNames[gc], loadNames[load]);
+             gcNames[gc], loadNames[load], (long long) e.usedMiB, (long long) e.totalMiB);
     }
 }
 
 static void watchdogMain(void *) {
-    while (!gWatchdogStop) {
+    while (!gWatchdogStop && !gExitDuringLoad) {
         svcSleepThread(100000000ll);
         sampleController();
         if (armTicksToNs(armGetSystemTick() - gLastAppletTick) < 250000000ull) {
@@ -913,15 +950,18 @@ static void recordFrame() {
     int64_t ioReads = wormholeIoReads, ioBytes = wormholeIoBytes, ioNanos = wormholeIoNanos;
     int64_t draws = wormholeDrawCalls, glBytes = wormholeGlBufferBytes, glNanos = wormholeGlNanos;
     int64_t update = gUpdateNanos, render = gRenderNanos, swap = gSwapNanos, sweep = gSweepNanos;
+    int64_t memUsed, memTotal;
+    processMemoryMiB(memUsed, memTotal);
     int64_t sweepErase = wormholeSweepEraseNanos, sweepFree = wormholeSweepFreeNanos, swept = wormholeSweptObjects;
-    logf("perf: t=%.0f s, %d frames in %.1f s (%.1f fps), frame avg %.1f ms max %.0f ms | update %.1f render %.1f swap %.1f sweep %.1f ms/frame (%lld swept: erase %.1f free %.1f us each) | gc %lld runs %lld ms (max %lld ms), %lld pending | heap %lld MB, %lld objects, %lld allocs | %lld draws/frame, gl %lld KB/frame in %.1f ms | io %lld reads %lld KB %lld ms",
+    logf("perf: t=%.0f s, %d frames in %.1f s (%.1f fps), frame avg %.1f ms max %.0f ms | update %.1f render %.1f swap %.1f sweep %.1f ms/frame (%lld swept: erase %.1f free %.1f us each) | gc %lld runs %lld ms (max %lld ms), %lld pending | heap %lld MB, %lld objects, %lld allocs | %lld draws/frame, gl %lld KB/frame in %.1f ms | io %lld reads %lld KB %lld ms | mem %lld / %lld MiB",
          std::chrono::duration<double>(now - firstFrame).count(), frames, period, frames / period, sumMs / frames, maxMs,
          (update - update0) / 1e6 / frames, (render - render0) / 1e6 / frames, (swap - swap0) / 1e6 / frames, (sweep - sweep0) / 1e6 / frames,
          (long long) (swept - swept0), swept > swept0 ? (sweepErase - sweepErase0) / 1e3 / (swept - swept0) : 0.0, swept > swept0 ? (sweepFree - sweepFree0) / 1e3 / (swept - swept0) : 0.0,
          (long long) (gcCount - gcCount0), (long long) ((gcNanos - gcNanos0) / 1000000), (long long) (gcMaxNanos / 1000000), (long long) wormholePendingCount(),
          (long long) (getHeapUsage() / (1024 * 1024)), (long long) wormholeObjectCount(), (long long) (allocs - allocs0),
          (long long) ((draws - draws0) / frames), (long long) ((glBytes - glBytes0) / 1024 / frames), (glNanos - glNanos0) / 1e6 / frames,
-         (long long) (ioReads - ioReads0), (long long) ((ioBytes - ioBytes0) / 1024), (long long) ((ioNanos - ioNanos0) / 1000000));
+         (long long) (ioReads - ioReads0), (long long) ((ioBytes - ioBytes0) / 1024), (long long) ((ioNanos - ioNanos0) / 1000000),
+         (long long) memUsed, (long long) memTotal);
     frames = 0;
     sumMs = 0.0;
     maxMs = 0.0;
@@ -1003,8 +1043,10 @@ void SM_com_pocketwormhole_nx_SwitchNative_perfFrameParts_long_long(jcontext ctx
 
 void SM_com_pocketwormhole_nx_SwitchNative_shutdown(jcontext ctx) {
     stopAppletWatchdog();
+    shutdownAudio();
     exitBattery();
     shutdownGraphics();
+    logLine("[INFO] Shutdown complete");
     if (gLog) {
         fclose(gLog);
         gLog = nullptr;
