@@ -102,6 +102,22 @@ Ryujinx : sa carte SD virtuelle est `%AppData%\Ryujinx\sdcard`, même dispositio
 placez-le à côté de `ftl.dat` et lancez-le depuis le Homebrew Menu. Renseignez `ryujinxPath` dans
 `local.properties` pour `./gradlew :switch:ryujinx`.
 
+## Traductions
+
+Le texte du jeu n'existe qu'en anglais : le moteur ne lit aucun fichier de langue. `:l10n` transforme
+une traduction communautaire (un `.ftl` Slipstream, par exemple en français) en un
+`translate_<langue>.ftl` propre pour les dialogues d'événements et les infobulles, à installer comme
+n'importe quel mod (en **première** ligne de `order.txt`) :
+
+```
+./gradlew :l10n:buildTranslation -Plang=fr -Psource=l10n/sources/<traduction>.ftl -Pdat=<votre ftl.dat>
+./gradlew :l10n:verifyTranslation -Plang=fr -Pdat=<votre ftl.dat>
+```
+
+Les traductions sont le travail de leurs auteurs : aucune n'est livrée avec ce dépôt, et
+`l10n/sources/` est ignoré par git. Voir [docs/L10N.md](docs/L10N.md) (en anglais) pour le périmètre,
+les contrôles et les limites.
+
 ## Licence
 
 GNU General Public License v2.0 ou (à votre choix) toute version ultérieure, comme Project Wormhole

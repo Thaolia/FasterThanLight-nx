@@ -6,6 +6,7 @@
 |---|---|
 | `app/` | Upstream Pocket Wormhole Android port, kept intact for reference and upstream syncs. Not built unless `-PincludeAndroid=true`. Still contains the engine sources until Phase 2 moves them to `engine/`. |
 | `switch/` | Switch homebrew build: Kotlin launcher, Java `native` declarations, C++ natives, Clearwing config, ProGuard rules, CMake project. |
+| `l10n/` | Host-only JVM tooling (never transpiled, not in the NRO): builds `translate_<lang>.ftl` from a community translation by reusing the engine's `SlipstreamPatcher`; `:l10n:buildTranslation`, `:l10n:verifyTranslation`, `:l10n:test`. See `docs/L10N.md`. |
 | `engine/`, `jdk-extras/`, `third_party/`, `tests/` | Created by later phases (see `docs/PORTING_NOTES.md`). |
 | `docs/` | This file, porting notes, runtime gaps, upstream Android README. |
 

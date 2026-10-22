@@ -1,0 +1,103 @@
+# Entries of the shared text files that the engine shows in tooltips and hover panels.
+# Everything else in these files (menu and store labels, names) stays in English. Derived from the
+# keys used by the tooltip code (rendering/ITooltipProvider.kt, game/SystemButtonTooltip.kt,
+# game/PlayerShipUI.kt, game/Button.kt, game/InfoPanel.kt, weapons/, systems/); TooltipKeysTest
+# fails when a key stops existing in ftl.dat.
+
+[text_misc]
+# system button tooltip
+add_power
+remove_power
+level
+manning_bonus
+status
+unmanned
+full_powered
+full_functional
+unpowered
+partial_powered
+partial_functional
+re:[a-z]+_off
+# level names shown by the system button tooltip
+artillery_1
+artillery_2
+artillery_3
+artillery_4
+door_1
+door_2
+door_3
+door_4
+mind_1
+mind_2
+mind_3
+pilot_1
+pilot_2
+pilot_3
+sensor_1
+sensor_2
+sensor_3
+sensor_4
+shields_0
+shields_1
+shields_2
+shields_3
+# crew skill bonus lines
+combat_0
+combat_skilled
+repair_0
+repair_max
+repair_skilled
+engine
+engine_skill
+pilot_skill
+shield_skill
+weapon_skill
+# button and bar tooltips
+jump_button
+ship_info
+open_store
+open_options
+open_doors
+close_doors
+save_stations_tooltip
+ret_stations_tooltip
+hotkey
+hacking_tooltip
+repair_tooltip
+health_tooltip
+ftl_charging
+ftl_ready
+ftl_drive
+# weapon, drone and augment hover panel statistics
+battery_power
+boost_power_damage
+boost_power_speed
+charge
+charge_time
+clone_full
+cloak
+damage_cap
+damage_room
+damage_shot
+double_damage
+drone_required
+hacking_duration
+ion_damage
+medbay_healing
+oxygen_on
+personnel_damage
+required_power
+requires_missiles
+shield_piercing
+shots
+speed_cap
+status_hull
+store_current_hull
+system_damage
+system_power
+teleporter_on
+
+[text_blueprints]
+# Hover descriptions of weapons, drones, systems and augments. Names (title, name, short, class)
+# stay in English with the other proper names.
+re:.+_(tooltip|desc)

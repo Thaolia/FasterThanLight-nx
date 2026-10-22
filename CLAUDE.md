@@ -41,7 +41,12 @@ with Clearwing VM. The approved phase plan and its gates are in
 - Record every engine source change (files under `xyz.znix`, `net.vhati`, `org.newdawn`) in
   `docs/PORTING_NOTES.md` with the reason, so syncing with `upstream` stays mechanical.
 - Keep Java/Kotlin code free of `invokedynamic` beyond lambdas/string concat: no records, no
-  pattern `switch`, keep the compiler flags in `switch/build.gradle.kts`.
+  pattern `switch`, keep the compiler flags in `switch/build.gradle.kts`. `l10n/` is host-only
+  tooling that is never transpiled and is exempt.
+- Translations go through `:l10n` (`docs/L10N.md`): the mod must keep the game data's structure from
+  vanilla, and every translated string is checked for placeholders (`\1`), composed accents and
+  glyphs the stock fonts lack (`’ … – —` draw as `?`). Run `:l10n:verifyTranslation` on every build
+  and keep `:l10n:test` green.
 - Native code: follow the mangling in `docs/ARCHITECTURE.md`, never throw Java exceptions from C++,
   return error codes and throw on the Java side.
 - Update `README.md`, `README.fr.md`, `docs/ARCHITECTURE.md` and this file in the same session as
@@ -52,6 +57,8 @@ with Clearwing VM. The approved phase plan and its gates are in
 
 - Never commit FTL game data (`ftl.dat`, extracted images/audio) or anything from
   `~/build/FTL_switch`; engine assets under `*/assets/resources` are xftl's own and stay.
+- Never commit a community translation or a mod built from one (`l10n/sources/`, `translate_*.ftl`):
+  it is its authors' work, the paths are git-ignored.
 - Never place `.md` files at the repository root other than `README.md`, `README.fr.md`, `CLAUDE.md`.
 - Never run the Android `app/` build here unless asked (`-PincludeAndroid=true`, needs an SDK).
 - Never scan outside the repository and `~/build/FTL_switch` for files; ask for paths instead.
@@ -65,6 +72,9 @@ with Clearwing VM. The approved phase plan and its gates are in
 ./gradlew :switch:runDesktop    # host build (SDL2/GL) and run; logs in <buildRoot>/WormholeNX/sdmc/switch/wormhole/log.txt
 ./gradlew :engine:test          # JVM tests (ftl.dat index, Slipstream patcher, kXML2 bridge vs JAXP)
 ./gradlew :switch:test          # JVM tests of the platform layer (controls.ini parser)
+./gradlew :l10n:test            # JVM tests of the translation tooling (some read the Steam ftl.dat)
+./gradlew :l10n:buildTranslation -Plang=fr -Psource=l10n/sources/<mod>.ftl -Pdat=<your ftl.dat>   # → <buildRoot>/l10n/translate_fr.ftl
+./gradlew :l10n:verifyTranslation -Plang=fr -Pdat=<your ftl.dat>   # loads ftl.dat + the mod through the engine, fails on any problem
 ./gradlew :switch:nro           # Switch NRO (needs DEVKITPRO=/opt/devkitpro, libffi in portlibs)
 ./gradlew :switch:deploy        # nxlink to a Switch in NetLoader mode (user-driven)
 ./gradlew :switch:ryujinx       # needs ryujinxPath in local.properties (Windows path works from WSL2)
@@ -88,5 +98,6 @@ with Clearwing VM. The approved phase plan and its gates are in
 - What differs from upstream and why → `docs/PORTING_NOTES.md`.
 - Missing JDK APIs and Clearwing quirks → `docs/RUNTIME_GAPS.md`.
 - Scripted desktop scenarios, UI coordinates, open manual checks → `docs/TESTPLAN.md`.
+- Translation mods (scope, checks, limits, desktop proof) → `docs/L10N.md`.
 - Upstream Android port usage → `docs/ANDROID_README.md`.
 - Engine internals: read the source under `engine/src/main/java/xyz/znix/xftl`.

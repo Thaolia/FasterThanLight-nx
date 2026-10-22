@@ -1,0 +1,14 @@
+# menu -> hangar -> start -> intro dialogue -> hold a finger on the hull bar, then on the scrap counter
+# The script's mouse only reports while a button is down, and the touch UI shows a tooltip while
+# the element is pressed. Run with a translation mod installed (docs/L10N.md): frame_hover_hull
+# shows tooltip_hull, frame_hover_scrap shows tooltip_scrapCount.
+2000 click 1095 305          # NEW GAME
+8000 click 1185 50           # START (normal); a click at 6000 can land before the hangar is loaded
+15000 key 49 1               # intro dialogue: option 1
+17000 down 190 33            # hull bar
+19500 dump hover_hull
+20000 up
+21000 down 440 27            # scrap counter
+23500 dump hover_scrap
+24000 up
+25000 quit

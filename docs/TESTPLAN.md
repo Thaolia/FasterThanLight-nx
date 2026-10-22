@@ -19,6 +19,7 @@ for f in /tmp/frames/*.ppm; do convert "$f" "${f%.ppm}.png"; done
 | `tests/desktop/scripts/pad_cursor.txt` | main menu → left stick moves the controller cursor up-left → a click (touch) hides it | `frame_padcursor` (FTL's arrow pointer up-left of the centre), `frame_padcursor_hidden` (no pointer) |
 | `tests/desktop/scripts/save_quit.txt` | NEW GAME → START → Escape → SAVE+QUIT (485, 478) | `frame_menu_after_save` (menu with CONTINUE on top); `ProjectWormhole/run-save.xml` and `continue.sav` written |
 | `tests/desktop/scripts/continue_run.txt` | second launch after the above: CONTINUE (1095, 305) | `frame_continued` (the saved run in flight, intro dialogue open); the saves are consumed |
+| `tests/desktop/scripts/tooltip_hold.txt` | NEW GAME → START → intro option 1 → hold a finger on the hull bar, then on the scrap counter (the script's mouse only reports while down) | `frame_hover_hull` (`tooltip_hull`), `frame_hover_scrap` (`tooltip_scrapCount`): run it with a translation mod installed (`docs/L10N.md`) to see the translated and the untranslated tooltip side by side |
 
 Facts the scripts rely on (1280x720 logical coordinates):
 
@@ -52,6 +53,11 @@ Facts the scripts rely on (1280x720 logical coordinates):
   (400, 120). The pointer is drawn only after pad input and hidden by the next touch.
 - Verified 2026-10-20 on the desktop build with the Steam `ftl.dat`: both scripts pass, run saves
   (`run-save.xml`, `continue.sav`) are written.
+- A replay can run from its own directory: the binary reads `romfs/` and `sdmc/` relative to the
+  working directory, so copy the binary and `romfs/` to a scratch directory, give it its own
+  `sdmc/switch/wormhole/ProjectWormhole/` (`ftl-path.txt` with the ftl.dat path, `mods/`), and a
+  concurrent build or another session's `log.txt` is left alone. The first START click at 6000 ms
+  sometimes lands before the hangar has loaded (the frame is then the hangar): use 8000 ms.
 
 ## Crashes on the desktop build
 

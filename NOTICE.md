@@ -37,6 +37,12 @@ The Android port layer (`com.pocketwormhole.android.*`, `org.lwjgl.*` shims)
 is original code written for this port, licensed under the same GPL-2.0
 (or later) terms as the rest of the project.
 
+## Translations
+
+The `l10n/` tooling builds a translation mod from a community translation of FTL that the user supplies.
+No translation text is part of this repository, and the translators keep their rights on their work:
+do not redistribute a built `translate_<lang>.ftl` without their agreement.
+
 ## Nintendo Switch port (Wormhole NX)
 
 | Component | Copyright | License |

@@ -21,6 +21,8 @@ rootProject.name = "PocketWormhole"
 include(":engine")
 include(":jdk-extras")
 include(":switch")
+// Host-only tooling that builds the translation mods (translate_<lang>.ftl); never shipped in the NRO
+include(":l10n")
 
 // The upstream Android port needs an Android SDK; opt in with -PincludeAndroid=true
 if (providers.gradleProperty("includeAndroid").orNull == "true") {
