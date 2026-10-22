@@ -22,6 +22,7 @@
 
 #ifdef __SWITCH__
 #include <switch.h>
+#include <malloc.h>
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #else
@@ -78,16 +79,16 @@ void logf(const char *fmt, ...) {
     logLine(buf);
 }
 
-// The process's memory in MiB (used, and what the system allows it); -1 when unknown (desktop).
+// The process's memory in MiB: what malloc has handed out, and the heap libnx reserved for it
+// (libnx maps all of the application's memory as the heap at start-up, so the system's "used
+// memory" figure is always the total). -1 when unknown (desktop).
 void processMemoryMiB(int64_t &used, int64_t &total) {
     used = -1;
     total = -1;
 #ifdef __SWITCH__
+    used = (int64_t) (mallinfo().uordblks / (1024 * 1024));
     u64 value = 0;
     if (R_SUCCEEDED(svcGetInfo(&value, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0))) {
-        used = (int64_t) (value / (1024 * 1024));
-    }
-    if (R_SUCCEEDED(svcGetInfo(&value, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0))) {
         total = (int64_t) (value / (1024 * 1024));
     }
 #endif
