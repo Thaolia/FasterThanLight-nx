@@ -91,7 +91,8 @@ cursor speed, dead zone and response curve, the right stick's wheel, and what ea
 (mouse clicks, wheel, or any key, so FTL's own hotkeys can go on spare buttons); the game writes a
 commented example with the defaults on its first launch, and deleting the file restores them. `log.txt` gets a `perf:` line every 5 s (fps, worst
 frame, GC runs and time, heap) and a `perf: slow frame` line for every frame of 80 ms or more
-with what it loaded; include them when reporting slowdowns.
+with what it loaded; include them when reporting slowdowns. A crash adds `crash:` lines (address,
+native and Java stack), and the `exit:` lines show how far a shutdown got: send the whole file.
 
 Ryujinx: its virtual SD card is `%AppData%\Ryujinx\sdcard`, so the same layout goes to
 `sdcard\switch\wormhole\ftl.dat`; open the NRO with File → Load Application, or put it next

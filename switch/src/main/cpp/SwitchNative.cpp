@@ -601,11 +601,75 @@ bool showStatusOverlay() {
     return true;
 }
 
+// Crash and exit diagnostics in log.txt. libnx calls __libnx_exception_handler on the faulting
+// thread (on this stack) for a crash, then svcBreak, so Atmosphere still writes its crash report.
+// The exit markers show how far the process got after "Shutdown complete": the atexit handler
+// runs after every handler registered later (newlib then closes all FILEs, gLog included), and
+// userAppExit (below) right before libnx closes its own services, with the SD card still mounted.
+extern "C" {
+alignas(16) u8 __nx_exception_stack[0x8000];
+u64 __nx_exception_stack_size = sizeof(__nx_exception_stack);
+
+static const char *exceptionName(u32 desc) {
+    switch (desc) {
+        case ThreadExceptionDesc_InstructionAbort: return "instruction abort";
+        case ThreadExceptionDesc_MisalignedPC: return "misaligned PC";
+        case ThreadExceptionDesc_MisalignedSP: return "misaligned SP";
+        case ThreadExceptionDesc_SError: return "SError";
+        case ThreadExceptionDesc_BadSVC: return "bad SVC";
+        case ThreadExceptionDesc_Trap: return "trap";
+        case ThreadExceptionDesc_Other: return "data abort or other";
+        default: return "unknown";
+    }
+}
+
+void __libnx_exception_handler(ThreadExceptionDump *ctx) {
+    u64 pc = ctx->pc.x, lr = ctx->lr.x;
+    logf("[ERROR] crash: %s (0x%x) at pc=0x%lx (image+0x%lx), lr=0x%lx (image+0x%lx), fault address 0x%lx, "
+         "sp=0x%lx, esr=0x%x, thread 0x%x", exceptionName(ctx->error_desc), ctx->error_desc,
+         pc, pc - gImageStart, lr, lr - gImageStart, ctx->far.x, ctx->sp.x, ctx->esr,
+         (unsigned) threadGetCurHandle());
+    // Native return addresses from the frame-pointer chain (ELF offsets: addr2line -e WormholeNX.elf).
+    char line[512];
+    int len = snprintf(line, sizeof line, "[ERROR] crash: native stack:");
+    u64 fp = ctx->fp.x;
+    for (int i = 0; i < 16 && fp && readable((const void *) fp, 16) && len < (int) sizeof line - 24; i++) {
+        u64 ret = ((const u64 *) fp)[1];
+        len += snprintf(line + len, sizeof line - len, " image+0x%lx", ret - gImageStart);
+        u64 next = ((const u64 *) fp)[0];
+        if (next <= fp) {
+            break;
+        }
+        fp = next;
+    }
+    logLine(line);
+    // The Java frames of this thread, when it is a Clearwing thread (innermost first).
+    Context *java = getThreadContext();
+    if (java) {
+        len = snprintf(line, sizeof line, "[ERROR] crash: java stack:");
+        int depth = java->stackDepth;
+        for (int i = 0; i < 6 && depth - 1 - i >= 0 && len < (int) sizeof line - 2; i++) {
+            const char *name = frameName(java->frames[depth - 1 - i].info);
+            len += snprintf(line + len, sizeof line - len, "%s %.100s", i ? " <" : "", name ? name : "?");
+        }
+        logLine(line);
+    }
+}
+}
+
+static void logProcessExit() {
+    logLine("[INFO] exit: process exit handlers running");
+}
+
+static void readQuitAfter();
+
 void startAppletWatchdog() {
+    atexit(logProcessExit);
     findProgramImage();
     gStartTick = armGetSystemTick();
     gFrameStartTick = gStartTick;
     gLastAppletTick = gStartTick;
+    readQuitAfter();
     // Core 1, just above the game thread's priority: it sleeps nearly all the time.
     Result rc = threadCreate(&gWatchdog, watchdogMain, nullptr, nullptr, 0x4000, 0x2B, 1);
     if (R_SUCCEEDED(rc)) {
@@ -641,6 +705,23 @@ static void logWatchdogServices() {
     logged = count;
 }
 
+// Exit test (Ryujinx cannot click QUIT): sdmc:/switch/wormhole/quit-after.txt holding a number of
+// seconds makes the main loop end that long after start-up, through the normal shutdown path.
+static uint64_t gQuitAfterTicks = 0;
+
+static void readQuitAfter() {
+    FILE *f = fopen("sdmc:/switch/wormhole/quit-after.txt", "r");
+    if (!f) {
+        return;
+    }
+    int seconds = 0;
+    if (fscanf(f, "%d", &seconds) == 1 && seconds > 0) {
+        gQuitAfterTicks = gStartTick + armNsToTicks((uint64_t) seconds * 1000000000ull);
+        logf("[INFO] test: quit-after.txt found, leaving the game after %d s", seconds);
+    }
+    fclose(f);
+}
+
 bool presentAndContinue() {
     eglSwapBuffers(gDisplay, gSurface);
     runAppletLoop();
@@ -650,6 +731,11 @@ bool presentAndContinue() {
     uint64_t now = armGetSystemTick();
     logFrameProfile(armTicksToNs(now - gFrameStartTick) / 1e9);
     gFrameStartTick = now;
+    if (gQuitAfterTicks && now >= gQuitAfterTicks) {
+        logLine("[INFO] test: quit-after time reached, leaving the main loop");
+        gQuitAfterTicks = 0;
+        return false;
+    }
     return !gExitDuringLoad;
 }
 
@@ -1040,9 +1126,24 @@ extern "C" void userAppInit(void) {
     nxlinkStdio();
 }
 
+// newlib's exit() has closed every FILE (gLog included) before this runs: reopen the log to append.
+static void appendLog(const char *msg) {
+    char path[256];
+    snprintf(path, sizeof(path), "%s/log.txt", dataRootPath());
+    FILE *f = fopen(path, "a");
+    if (f) {
+        fputs(msg, f);
+        fputc('\n', f);
+        fclose(f);
+    }
+}
+
 extern "C" void userAppExit(void) {
+    gLog = nullptr;
+    appendLog("[INFO] exit: closing sockets and romfs");
     socketExit();
     romfsExit();
+    appendLog("[INFO] exit: libnx closes its services next");
 }
 #endif
 
@@ -1220,10 +1321,12 @@ void SM_com_pocketwormhole_nx_SwitchNative_shutdown(jcontext ctx) {
     exitBattery();
     shutdownGraphics();
     logLine("[INFO] Shutdown complete");
+#ifndef __SWITCH__
     if (gLog) {
         fclose(gLog);
         gLog = nullptr;
     }
+#endif
 }
 
 jobject SM_com_pocketwormhole_nx_SwitchNative_glVersion_R_java_lang_String(jcontext ctx) {

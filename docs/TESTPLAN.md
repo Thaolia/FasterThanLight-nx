@@ -218,6 +218,17 @@ afterwards"). The log ends with `Shutdown complete` after the in-game QUIT, whic
 0 on the desktop; the user still sees an unclean exit on the console, after our shutdown ran.
 Next build samples the game thread's Java stack during slow frames (`profile:` lines).
 
+Run of 2026-10-22, build `g097b79e` (slow-frame profiler), both large mods, Joy-Cons attached:
+the hangar frame took 7.4 s and the START frame 7.3 s, and 28 of 50 then 22 of 39 profile
+samples were in `ZipFile$ZipFileInputStream.read` under `kotlin.io.copyTo`: the Clearwing
+runtime's `ZipFile` read the mods one byte per native call. Replaced in `jdk-extras` (block reads,
+entry map). Desktop `strace` of the menu → hangar replay with both mods: 28 566 `read` calls, of
+which 22 908 single bytes, before; 6 181 and 1 100 after; menu and hangar dumps identical. The
+console run still showed the airplane-mode controller dialog and the error popup on exit, which
+returns to the HOME menu instead of the Homebrew Menu (the process died after `Shutdown
+complete`). Ryujinx exits cleanly with `quit-after.txt` (all three `exit:` lines, no guest
+error); the next console log says how far the exit gets and logs a crash with its address.
+
 ## Desktop Release profile (perf, 2026-10-21)
 
 `perf record -F 999` on the combat replay, `build-desktop-release` (x86). Two caveats: under

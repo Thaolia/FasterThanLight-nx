@@ -93,7 +93,9 @@ n'importe quelle touche, donc les raccourcis de FTL sur les boutons libres) ; le
 lancement un exemple commenté avec les valeurs par défaut, et supprimer le fichier les rétablit.
 `log.txt` reçoit une ligne `perf:` toutes les 5 s (fps, pire image, passages et durée du GC,
 tas) et une ligne `perf: slow frame` pour toute image de 80 ms ou plus, avec ce qu'elle a
-chargé ; joignez-les à tout signalement de lenteur.
+chargé ; joignez-les à tout signalement de lenteur. Un plantage ajoute des lignes `crash:`
+(adresse, piles native et Java), et les lignes `exit:` montrent jusqu'où une fermeture est
+allée : envoyez le fichier entier.
 
 Ryujinx : sa carte SD virtuelle est `%AppData%\Ryujinx\sdcard`, même disposition donc dans
 `sdcard\switch\wormhole\ftl.dat` ; ouvrez le NRO par Fichier → Charger une application, ou

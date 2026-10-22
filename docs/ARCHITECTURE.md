@@ -157,7 +157,16 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   the call would wait forever for focus: the first watchdog builds hung there on HOME → close, so
   the system killed the process); the watchdog thread ends. Shutdown then runs
   `MainGame.shutdown()` (GL resources), stops the watchdog, closes OpenAL (context, then device,
-  which joins openal-soft's SDL audio thread), `psm` and EGL, and logs `Shutdown complete`. After a
+  which joins openal-soft's SDL audio thread), `psm` and EGL, and logs `Shutdown complete`. The
+  process exit then logs `exit: process exit handlers running` (an `atexit` handler registered at
+  start-up), `exit: closing sockets and romfs` and `exit: libnx closes its services next`
+  (`userAppExit`, which reopens `log.txt` in append mode: newlib's `exit()` has closed every
+  `FILE` by then). A crash on any thread logs `crash: <kind> at pc=… (image+0x…), lr=…, fault
+  address …`, the frame-pointer chain as ELF offsets (`addr2line -e WormholeNX.elf`) and the
+  thread's Java frames (`__libnx_exception_handler` on its own 32 KiB stack; libnx then calls
+  `svcBreak`, so Atmosphère still writes its crash report). Exit test: a file
+  `sdmc:/switch/wormhole/quit-after.txt` holding a number of seconds ends the main loop that long
+  after start-up (`test: quit-after …` lines), so Ryujinx can run the exit path. After a
   covered freeze of ~0.5 s or more `log.txt` gets `applet: the watchdog answered the system N time(s)`.
 - Controller diagnostics (Switch only, `SwitchNative.cpp`): `log.txt` gets a `pad:` line whenever
   libnx reports a different controller set (connected, handheld, style set, attributes, active
@@ -252,7 +261,8 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
 ## jdk-extras (what the Clearwing runtime lacks)
 
 `java.io.{OutputStreamWriter (+Charset/+CharsetEncoder ctors), RandomAccessFile (real, inline
-natives over `FILE*`), FilterWriter}`, `java.nio.charset.{Charset (+name(), windows-1252,
+natives over `FILE*`), FilterWriter}`, `java.util.zip.ZipFile` (zziplib, inline natives: block reads instead of the runtime's one call
+per byte, entry lookup by map), `java.nio.charset.{Charset (+name(), windows-1252,
 newEncoder), CharsetEncoder, *Exception}`, `java.nio.file.{Path (of→Paths), Paths, UnixPath, Files,
 StandardOpenOption, StandardCopyOption, FileVisitOption, *Exception}`,
 `java.nio.file.attribute.{BasicFileAttributes, FileAttribute, FileTime}`, `java.util.Collection`

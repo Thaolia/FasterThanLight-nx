@@ -51,6 +51,19 @@ it for plain C/C++ projects. Each rule cost at least one build/test round trip t
 - Input: `padConfigureInput(1, HidNpadStyleSet_NpadStandard)` + `padInitializeDefault()` covers
   the attached Joy-Cons (handheld) and player 1. Read the touch screen too and arbitrate: a finger
   resting on the screen keeps a synthesised left button down, which makes the pad's "click" a no-op.
+- Log crashes yourself: define `__libnx_exception_handler(ThreadExceptionDump *)` plus
+  `__nx_exception_stack` / `__nx_exception_stack_size` (32 KiB: the handler formats text and
+  writes a file), and log `pc` / `lr` / `far` as offsets from the program image, the frame-pointer
+  chain, and the VM's own frames if any. libnx calls `svcBreak` afterwards, so Atmosphère's crash
+  report is still written.
+- newlib's `exit()` runs the `atexit` handlers, then closes every `FILE`, then libnx calls
+  `userAppExit()` and closes its services: a log `FILE*` kept open is dead in `userAppExit`;
+  reopen the file in append mode there. Exit markers at each stage (atexit handler registered at
+  start-up, `userAppExit`) show where a process that "quits with an error" actually died.
+- Returning to the HOME menu with an error popup instead of the Homebrew Menu means the process
+  crashed: an NRO run by hbloader exits back to it (`envIsNso()` is false, so libnx does not call
+  `ISelfController::Exit`). Ryujinx loads an NRO without hbloader, calls that Exit and does not
+  show the difference.
 - Battery: `psmInitialize()`, `psmGetBatteryChargePercentage()`, `psmGetChargerType()` (charging
   when not `PsmChargerType_Unconnected`), `psmExit()` at shutdown.
 - romfs paths carry a device prefix (`romfs:/...`): code that parses paths itself (a java.nio
@@ -66,7 +79,8 @@ it for plain C/C++ projects. Each rule cost at least one build/test round trip t
   frame stalls, not an audio bug.
 - Unresolved here (2026-10-22): with very large mods, the console disconnects the *attached*
   Joy-Cons and shows its "wireless controllers can't be used in airplane mode" dialog during one
-  long loading frame (7-9 s of image decoding). Ruled out by measurement: the applet loop not
+  long loading frame (7-9 s, most of it spent reading the mod zips one byte at a time, see the
+  Clearwing `ZipFile` rule below). Ruled out by measurement: the applet loop not
   being serviced, and the garbage collector. If you hit it, sample `hidGetNpadStyleSet()` every
   100 ms from a watchdog thread and log what the app was doing at the drop (see
   `docs/ARCHITECTURE.md`, controller diagnostics); keep long loads short in the first place.
@@ -97,6 +111,9 @@ it for plain C/C++ projects. Each rule cost at least one build/test round trip t
   auto-retry a scenario that consumes state (a "continue saved game" replay eats the save).
 - Desktop Debug (-O0) timings mean nothing; desktop Release is closer, but under WSLg GL runs on
   llvmpipe (software), so only the CPU-side share of a desktop profile transfers to the console.
+- Ryujinx cannot click through a game: give the app a test hook (here a `quit-after.txt` on the
+  SD card holding seconds) to exercise paths such as the exit, and read the emulator's log for
+  guest errors after the app's last line.
 - Ryujinx: launch `Ryujinx.exe` from WSL with the NRO on its virtual SD card
   (`%AppData%\Ryujinx\sdcard`), read the app's own log there, capture the window with a
   **DPI-aware** script (`SetProcessDPIAware`, or the capture is zoomed/cropped at 125 % scaling),
@@ -147,6 +164,10 @@ it for plain C/C++ projects. Each rule cost at least one build/test round trip t
   collector thread frees objects one lock at a time (see the malloc rule above): free them on the
   game thread in slices. Patch the generated runtime idempotently from the build script
   (`patchFile` with exact anchors that fail loudly when the runtime changes).
+- The runtime's `java.util.zip.ZipFile` (zziplib) has only a one-byte `read()`: one native call
+  and one `zzip_file_read` (a syscall for a stored entry) per byte, and `getEntry` is a linear
+  scan. Large mod zips took seconds per screen on the console; replace the class with block reads
+  (`zzip_file_read` into the Java array) and a name map.
 - Every string literal use goes through a mutex + setjmp pool lookup: put a thread-local cache in
   front of it. Bulk-copy floats into direct buffers with one native `memcpy` rather than
   per-element `ByteBuffer.putFloat` calls.
