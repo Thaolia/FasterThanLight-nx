@@ -228,6 +228,10 @@ console run still showed the airplane-mode controller dialog and the error popup
 returns to the HOME menu instead of the Homebrew Menu (the process died after `Shutdown
 complete`). Ryujinx exits cleanly with `quit-after.txt` (all three `exit:` lines, no guest
 error); the next console log says how far the exit gets and logs a crash with its address.
+Next run (build `g0189837`): no controller dialog any more between loads; the exit still ends
+with the error popup, after `exit: libnx closes its services next` and with no `crash:` line, so
+the failure is in libnx's own teardown (window, fs, hid, applet, sm) or after it. The following
+build splits that teardown with two more markers around the default window.
 
 ## Desktop Release profile (perf, 2026-10-21)
 

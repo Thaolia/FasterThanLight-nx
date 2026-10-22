@@ -159,9 +159,10 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   `MainGame.shutdown()` (GL resources), stops the watchdog, closes OpenAL (context, then device,
   which joins openal-soft's SDL audio thread), `psm` and EGL, and logs `Shutdown complete`. The
   process exit then logs `exit: process exit handlers running` (an `atexit` handler registered at
-  start-up), `exit: closing sockets and romfs` and `exit: libnx closes its services next`
-  (`userAppExit`, which reopens `log.txt` in append mode: newlib's `exit()` has closed every
-  `FILE` by then). A crash on any thread logs `crash: <kind> at pc=… (image+0x…), lr=…, fault
+  start-up), `exit: closing sockets and romfs` (`userAppExit`, which reopens `log.txt` in append
+  mode: newlib's `exit()` has closed every `FILE` by then), then `exit: closing the default window
+  (vi)` and `exit: window closed; …` from our copy of libnx's `__appExit` (same calls, same order;
+  nothing can be logged after the SD card is unmounted). A crash on any thread logs `crash: <kind> at pc=… (image+0x…), lr=…, fault
   address …`, the frame-pointer chain as ELF offsets (`addr2line -e WormholeNX.elf`) and the
   thread's Java frames (`__libnx_exception_handler` on its own 32 KiB stack; libnx then calls
   `svcBreak`, so Atmosphère still writes its crash report). Exit test: a file

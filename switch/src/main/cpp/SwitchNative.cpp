@@ -1143,7 +1143,22 @@ extern "C" void userAppExit(void) {
     appendLog("[INFO] exit: closing sockets and romfs");
     socketExit();
     romfsExit();
-    appendLog("[INFO] exit: libnx closes its services next");
+}
+
+// libnx's own __appExit (runtime/init.c, libnx 4.12), same calls in the same order, with markers
+// around the default window teardown; nothing can be logged once the SD card is unmounted.
+extern "C" void __nx_win_exit(void);
+extern "C" void __appExit(void) {
+    userAppExit();
+    appendLog("[INFO] exit: closing the default window (vi)");
+    __nx_win_exit();
+    appendLog("[INFO] exit: window closed; unmounting the SD card, then fs, time, hid, applet, sm");
+    fsdevUnmountAll();
+    fsExit();
+    timeExit();
+    hidExit();
+    appletExit();
+    smExit();
 }
 #endif
 
