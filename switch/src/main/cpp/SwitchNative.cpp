@@ -546,11 +546,39 @@ static void logFrameProfile(double frameSeconds) {
 
 // The watchdog never waits for the mutex: while the game thread sits in appletMainLoop() (out of
 // focus), the watchdog keeps sampling instead of queueing behind it.
+// A frame that never ends (a hang) never reaches the game thread's profile line: past 10 s, and
+// then every 30 s, the watchdog logs the game thread's Java stack itself.
+static void reportStall() {
+    static uint64_t frame = 0;
+    static int nextSeconds = 10;
+    Context *ctx = gGameCtx;
+    uint64_t frameTick = gFrameStartTick;
+    if (frameTick != frame) {
+        frame = frameTick;
+        nextSeconds = 10;
+    }
+    uint64_t seconds = armTicksToNs(armGetSystemTick() - frameTick) / 1000000000ull;
+    if (!ctx || seconds < (uint64_t) nextSeconds) {
+        return;
+    }
+    nextSeconds = (int) seconds + 30;
+    char line[900];
+    int len = snprintf(line, sizeof line, "[WARN] stall: frame running for %llu s, game thread at:",
+                       (unsigned long long) seconds);
+    int depth = ctx->stackDepth;
+    for (int i = 0; i < 10 && depth - 1 - i >= 0 && depth <= MAX_STACK_DEPTH && len < (int) sizeof line - 2; i++) {
+        const char *name = frameName(ctx->frames[depth - 1 - i].info);
+        len += snprintf(line + len, sizeof line - len, "%s %.90s", i ? " <" : "", name ? name : "?");
+    }
+    logLine(line);
+}
+
 static void watchdogMain(void *) {
     while (!gWatchdogStop && !gExitDuringLoad) {
         svcSleepThread(100000000ll);
         sampleController();
         sampleGameStack();
+        reportStall();
         if (armTicksToNs(armGetSystemTick() - gLastAppletTick) < 250000000ull) {
             continue;
         }
@@ -734,9 +762,13 @@ bool presentAndContinue() {
     uint64_t now = armGetSystemTick();
     logFrameProfile(armTicksToNs(now - gFrameStartTick) / 1e9);
     gFrameStartTick = now;
+    // Sticky: a loading screen may ignore one false, so every later frame returns false too.
     if (gQuitAfterTicks && now >= gQuitAfterTicks) {
-        logLine("[INFO] test: quit-after time reached, leaving the main loop");
-        gQuitAfterTicks = 0;
+        static bool logged = false;
+        if (!logged) {
+            logLine("[INFO] test: quit-after time reached, leaving the main loop");
+            logged = true;
+        }
         return false;
     }
     return !gExitDuringLoad;
@@ -1246,6 +1278,61 @@ static void closeOpenSdFiles() {
     appendLog(msg.c_str());
 }
 
+// hbloader unmaps the NRO's .text, .rodata and .data+.bss when it returns (its error 2347-0024 to
+// -0026 if that fails, which closes the whole application). A region with a memory attribute set
+// (locked, device shared, uncached...) cannot be unmapped: log every region of the image.
+static void logImageMemory() {
+    char line[600];
+    int len = snprintf(line, sizeof line, "[INFO] exit: image regions (offset+size type perm attr):");
+    int flagged = 0;
+    uint64_t addr = gImageStart;
+    while (addr < gImageEnd && len < (int) sizeof line - 48) {
+        MemoryInfo info;
+        u32 page;
+        if (R_FAILED(svcQueryMemory(&info, &page, addr)) || info.size == 0) {
+            break;
+        }
+        if (info.attr) {
+            flagged++;
+        }
+        len += snprintf(line + len, sizeof line - len, " 0x%lx+0x%lx t%x p%x a%x%s", info.addr - gImageStart, info.size,
+                        info.type, info.perm, info.attr, info.attr ? "!" : "");
+        addr = info.addr + info.size;
+    }
+    appendLog(line);
+    if (flagged) {
+        appendLog("[INFO] exit: regions marked ! have a memory attribute (0x10 = libnx's locked RELRO, expected)");
+    }
+    // hbloader loads the next NRO at the start of this heap: pages still lent to the GPU, audio or
+    // a service (IPC / device mapped, borrowed) are listed.
+    if (!envHasHeapOverride()) {
+        return;
+    }
+    uint64_t heapStart = (uint64_t) envGetHeapOverrideAddr();
+    uint64_t heapEnd = heapStart + envGetHeapOverrideSize();
+    len = snprintf(line, sizeof line, "[INFO] exit: heap 0x%lx+0x%lx, regions with an attribute:", heapStart,
+                   heapEnd - heapStart);
+    int regions = 0;
+    flagged = 0;
+    addr = heapStart;
+    while (addr < heapEnd) {
+        MemoryInfo info;
+        u32 page;
+        if (R_FAILED(svcQueryMemory(&info, &page, addr)) || info.size == 0) {
+            break;
+        }
+        regions++;
+        if (info.attr && len < (int) sizeof line - 48) {
+            flagged++;
+            len += snprintf(line + len, sizeof line - len, " +0x%lx+0x%lx t%x p%x a%x", info.addr - heapStart, info.size,
+                            info.type, info.perm, info.attr);
+        }
+        addr = info.addr + info.size;
+    }
+    snprintf(line + len, sizeof line - len, "%s (%d regions)", flagged ? "" : " none", regions);
+    appendLog(line);
+}
+
 // libnx's own __appExit (runtime/init.c, libnx 4.12), same calls in the same order, with markers
 // around the default window teardown; nothing can be logged once the SD card is unmounted.
 extern "C" void __nx_win_exit(void);
@@ -1255,12 +1342,18 @@ extern "C" void __appExit(void) {
     __nx_win_exit();
     logLiveThreads();
     closeOpenSdFiles();
-    appendLog("[INFO] exit: window closed; unmounting the SD card, then fs, time, hid, applet, sm");
+    // hid, time and applet do not use the SD card: close them while it can still take a marker
+    // (libnx's order is fs, time, hid, applet, sm), so a failing step shows in log.txt.
+    appendLog("[INFO] exit: window closed; closing hid");
+    hidExit();
+    appendLog("[INFO] exit: hid closed; closing time");
+    timeExit();
+    appendLog("[INFO] exit: time closed; closing applet");
+    appletExit();
+    logImageMemory();
+    appendLog("[INFO] exit: applet closed; unmounting the SD card, then fs and sm");
     fsdevUnmountAll();
     fsExit();
-    timeExit();
-    hidExit();
-    appletExit();
     smExit();
 }
 #endif

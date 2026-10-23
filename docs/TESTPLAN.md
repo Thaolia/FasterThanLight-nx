@@ -242,6 +242,12 @@ Next run (build `g45410de`): the window closes fine (`exit: window closed` logge
 failure is in the unmount, the service exits or the return to hbloader. Ryujinx with the same
 three mods: 4 threads created, none running at exit, but the three mod zips still open on the SD
 card at the unmount; the next build closes them first (the user had suspected the SD unmount).
+Next run (build `g1229ab5`): the zips were closed and no thread ran at exit, but the error popup
+still appeared and the whole application closed, Homebrew Menu included, which points at
+hbloader failing to unmap this NRO or to reload the menu (its own `2347-xxxx` errors). Ryujinx
+runs without hbloader; the next build logs the image and heap memory regions at exit. Two of
+seven Ryujinx exit tests froze right after `test: quit-after time reached` with no stall line,
+the emulator itself apparently stopped; open.
 
 ## Desktop Release profile (perf, 2026-10-21)
 

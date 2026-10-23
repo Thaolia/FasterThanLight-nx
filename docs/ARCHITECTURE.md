@@ -166,7 +166,13 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   nothing can be logged after the SD card is unmounted). Between the two it logs the threads still
   running (every `threadCreate` and `__syscall_thread_create` is recorded through the linker's
   `--wrap`, with its entry function) and the file descriptors still open, and closes the `sdmc`
-  ones before the unmount: the engine never closes the mod zips. A crash on any thread logs `crash: <kind> at pc=… (image+0x…), lr=…, fault
+  ones before the unmount: the engine never closes the mod zips. It then closes hid, time and
+  applet before the SD card (libnx closes fs first) with a marker after each, and logs the memory
+  regions of the program image and of the heap hbloader reloads the next NRO into, flagging any
+  memory attribute (libnx locks its RELRO, attribute 0x10, on purpose). The watchdog also logs
+  `stall: frame running for N s, game thread at: …` with the game thread's Java stack after 10 s
+  of one frame, then every 30 s, since a hang never reaches the profile line. `quit-after.txt`
+  keeps returning false once reached, because a loading screen may ignore one. A crash on any thread logs `crash: <kind> at pc=… (image+0x…), lr=…, fault
   address …`, the frame-pointer chain as ELF offsets (`addr2line -e WormholeNX.elf`) and the
   thread's Java frames (`__libnx_exception_handler` on its own 32 KiB stack; libnx then calls
   `svcBreak`, so Atmosphère still writes its crash report). Exit test: a file
