@@ -163,10 +163,13 @@ build-desktop/, build-switch/   CMake build trees (excluded from rsync --delete)
   start-up), `exit: closing sockets and romfs` (`userAppExit`, which reopens `log.txt` in append
   mode: newlib's `exit()` has closed every `FILE` by then), then `exit: closing the default window
   (vi)` and `exit: window closed; …` from our copy of libnx's `__appExit` (same calls, same order;
-  nothing can be logged after the SD card is unmounted). Between the two it logs the threads still
-  running (every `threadCreate` and `__syscall_thread_create` is recorded through the linker's
-  `--wrap`, with its entry function) and the file descriptors still open, and closes the `sdmc`
-  ones before the unmount: the engine never closes the mod zips. It then closes hid, time and
+  nothing can be logged after the SD card is unmounted). Between the two it closes every thread
+  that has exited without being joined and logs those still running (every `threadCreate` and
+  `__syscall_thread_create` is recorded through the linker's `--wrap`, with its entry function):
+  Clearwing's GC `std::thread` is never joined, and an unclosed thread keeps its stack mapped as a
+  mirror, leaving its heap pages inaccessible to hbmenu, which hbloader reloads into that heap
+  (hbmenu crashed on its first write there at every exit). It also logs the file descriptors
+  still open and closes the `sdmc` ones before the unmount: the engine never closes the mod zips. It then closes hid, time and
   applet before the SD card (libnx closes fs first) with a marker after each, and logs the memory
   regions of the program image and of the heap hbloader reloads the next NRO into, flagging any
   memory attribute (libnx locks its RELRO, attribute 0x10, on purpose). The watchdog also logs

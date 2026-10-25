@@ -1185,6 +1185,7 @@ extern "C" void userAppExit(void) {
 // (CMakeLists.txt): handle and entry function. At exit the ones still running are logged; a thread
 // alive when the NRO returns to hbloader keeps running code that is no longer mapped.
 struct TrackedThread {
+    Thread *thread;
     Handle handle;
     uintptr_t entry;
     bool pthread;
@@ -1193,11 +1194,11 @@ static TrackedThread gTracked[128];
 static std::atomic<int> gTrackedCount{0};
 static std::mutex gTrackedLock;
 
-static void trackThread(Handle handle, uintptr_t entry, bool pthread) {
+static void trackThread(Thread *thread, uintptr_t entry, bool pthread) {
     std::lock_guard<std::mutex> lock(gTrackedLock);
     int count = std::min((int) gTrackedCount, 128);
     for (int i = 0; i < count; i++) {
-        if (gTracked[i].handle == handle) {
+        if (gTracked[i].handle == thread->handle) {
             gTracked[i].entry = entry;
             gTracked[i].pthread = pthread;
             return;
@@ -1205,7 +1206,7 @@ static void trackThread(Handle handle, uintptr_t entry, bool pthread) {
     }
     int i = gTrackedCount++;
     if (i < 128) {
-        gTracked[i] = {handle, entry, pthread};
+        gTracked[i] = {thread, thread->handle, entry, pthread};
     }
 }
 
@@ -1214,7 +1215,7 @@ extern "C" Result __real_threadCreate(Thread *t, ThreadFunc entry, void *arg, vo
 extern "C" Result __wrap_threadCreate(Thread *t, ThreadFunc entry, void *arg, void *stack, size_t size, int prio, int cpuid) {
     Result rc = __real_threadCreate(t, entry, arg, stack, size, prio, cpuid);
     if (R_SUCCEEDED(rc)) {
-        trackThread(t->handle, (uintptr_t) entry, false);
+        trackThread(t, (uintptr_t) entry, false);
     }
     return rc;
 }
@@ -1224,30 +1225,47 @@ extern "C" int __real___syscall_thread_create(struct __pthread_t **thread, void 
 extern "C" int __wrap___syscall_thread_create(struct __pthread_t **thread, void *(*func)(void *), void *arg, void *stack, size_t size) {
     int result = __real___syscall_thread_create(thread, func, arg, stack, size);
     if (result == 0 && *thread) {
-        trackThread(((Thread *) *thread)->handle, (uintptr_t) func, true);
+        trackThread((Thread *) *thread, (uintptr_t) func, true);
     }
     return result;
 }
 
-static void logLiveThreads() {
+// A thread that has exited but was never closed (joined) keeps its stack mapped as a mirror, and
+// the heap pages behind it stay inaccessible: hbmenu, reloaded into that heap, then crashed on its
+// first write there (nx-hbmenu + 0x23afc, 2168-0002, every exit). Clearwing's GC thread is never
+// joined; close every such thread here. A thread still running is only logged.
+static void closeFinishedThreads() {
     int count = std::min((int) gTrackedCount, 128);
-    int alive = 0;
+    int alive = 0, closed = 0;
     char line[700];
     int len = 0;
     for (int i = 0; i < count; i++) {
         Result rc = svcWaitSynchronizationSingle(gTracked[i].handle, 0);
-        if (R_SUCCEEDED(rc) || R_DESCRIPTION(rc) != KernelError_TimedOut) {
-            continue; // exited (signalled) or handle already closed (joined)
+        bool exited = R_SUCCEEDED(rc);
+        bool running = !exited && R_DESCRIPTION(rc) == KernelError_TimedOut;
+        if (!exited && !running) {
+            continue; // handle already closed: the thread was joined
         }
-        alive++;
-        if (len < (int) sizeof line - 48) {
-            len += snprintf(line + len, sizeof line - len, " image+0x%lx%s", gTracked[i].entry - gImageStart,
-                            gTracked[i].pthread ? " (pthread)" : "");
+        if (exited) {
+            // The Thread lives in the creator's memory (a pthread's struct, a static): close it only if
+            // it still describes this handle.
+            if (gTracked[i].thread->handle != gTracked[i].handle) {
+                continue;
+            }
+            threadClose(gTracked[i].thread);
+            closed++;
+        } else {
+            alive++;
+        }
+        if (len < (int) sizeof line - 64) {
+            len += snprintf(line + len, sizeof line - len, " image+0x%lx%s %s", gTracked[i].entry - gImageStart,
+                            gTracked[i].pthread ? " (pthread)" : "", exited ? "closed" : "RUNNING");
         }
     }
-    char head[96];
-    snprintf(head, sizeof head, "[INFO] exit: %d threads created, %d still running:", (int) gTrackedCount, alive);
-    std::string msg = std::string(head) + (alive ? line : " none");
+    char head[128];
+    snprintf(head, sizeof head, "[INFO] exit: %d threads created, %d exited unjoined (closed now), %d still running:",
+             (int) gTrackedCount, closed, alive);
+    std::string msg = std::string(head) + (closed + alive ? line : " none");
     appendLog(msg.c_str());
 }
 
@@ -1340,7 +1358,7 @@ extern "C" void __appExit(void) {
     userAppExit();
     appendLog("[INFO] exit: closing the default window (vi)");
     __nx_win_exit();
-    logLiveThreads();
+    closeFinishedThreads();
     closeOpenSdFiles();
     // hid, time and applet do not use the SD card: close them while it can still take a marker
     // (libnx's order is fs, time, hid, applet, sm), so a failing step shows in log.txt.

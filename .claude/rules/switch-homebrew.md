@@ -65,6 +65,12 @@ it for plain C/C++ projects. Each rule cost at least one build/test round trip t
   rarely closes what it opened for the whole session (here the mod zips). Also check that no
   thread you or a library started is still running (`-Wl,--wrap=threadCreate` and
   `--wrap=__syscall_thread_create` to record them).
+- Join or `threadClose` every thread before the NRO returns, even ones that have already exited:
+  libnx maps each thread's stack as a mirror and the heap pages behind it stay inaccessible until
+  `threadClose`. hbloader then reloads hbmenu into that heap and hbmenu crashes on its first write
+  (`2168-0002` at `nx-hbmenu + 0x23afc`, the whole application closes). A VM runtime's GC thread
+  that is never joined is enough. Read `atmosphere/crash_reports`: the process is `hbloader` and the
+  module tells whether the NRO or hbmenu crashed.
 - Returning to the HOME menu with an error popup instead of the Homebrew Menu means the process
   crashed: an NRO run by hbloader exits back to it (`envIsNso()` is false, so libnx does not call
   `ISelfController::Exit`). Ryujinx loads an NRO without hbloader, calls that Exit and does not

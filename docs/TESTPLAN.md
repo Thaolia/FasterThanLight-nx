@@ -248,6 +248,12 @@ hbloader failing to unmap this NRO or to reload the menu (its own `2347-xxxx` er
 runs without hbloader; the next build logs the image and heap memory regions at exit. Two of
 seven Ryujinx exit tests froze right after `test: quit-after time reached` with no stall line,
 the emulator itself apparently stopped; open.
+The user's `atmosphere/crash_reports` (2026-10-25) settled the exit: every recent report is
+`hbloader` / `2168-0002` (data abort) at `nx-hbmenu + 0x23afc`, hbmenu writing a 1280x720 buffer
+into its fresh heap. hbloader had unmapped this NRO fine; the heap still held the stack of
+Clearwing's GC thread, exited but never joined, so its stack mirror stayed mapped and the pages
+behind it inaccessible. Ryujinx confirms one such thread (`execute_native_thread_routine`); the
+exit now closes it (`exit: … 1 exited unjoined (closed now)`). To confirm on the console.
 
 ## Desktop Release profile (perf, 2026-10-21)
 
