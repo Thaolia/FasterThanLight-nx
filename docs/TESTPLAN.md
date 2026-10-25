@@ -253,7 +253,9 @@ The user's `atmosphere/crash_reports` (2026-10-25) settled the exit: every recen
 into its fresh heap. hbloader had unmapped this NRO fine; the heap still held the stack of
 Clearwing's GC thread, exited but never joined, so its stack mirror stayed mapped and the pages
 behind it inaccessible. Ryujinx confirms one such thread (`execute_native_thread_routine`); the
-exit now closes it (`exit: … 1 exited unjoined (closed now)`). To confirm on the console.
+exit now closes it (`exit: … 1 exited unjoined (closed now)`). Confirmed by the user on
+2026-10-26 with build `gb1670d6`: the game quits cleanly back to the Homebrew Menu. The airplane-mode
+controller dialog between loads had already stopped with the block-reading `ZipFile` (`g0189837`).
 
 ## Desktop Release profile (perf, 2026-10-21)
 

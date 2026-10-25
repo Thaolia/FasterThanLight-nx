@@ -88,13 +88,12 @@ it for plain C/C++ projects. Each rule cost at least one build/test round trip t
 - Audio streams refilled from the game loop starve after any frame longer than their queued
   buffers (~1.1 s here): the log then fills with "source not PLAYING". Treat that as a symptom of
   frame stalls, not an audio bug.
-- Unresolved here (2026-10-22): with very large mods, the console disconnects the *attached*
-  Joy-Cons and shows its "wireless controllers can't be used in airplane mode" dialog during one
-  long loading frame (7-9 s, most of it spent reading the mod zips one byte at a time, see the
-  Clearwing `ZipFile` rule below). Ruled out by measurement: the applet loop not
-  being serviced, and the garbage collector. If you hit it, sample `hidGetNpadStyleSet()` every
-  100 ms from a watchdog thread and log what the app was doing at the drop (see
-  `docs/ARCHITECTURE.md`, controller diagnostics); keep long loads short in the first place.
+- With very large mods the console disconnected the *attached* Joy-Cons and showed its "wireless
+  controllers can't be used in airplane mode" dialog during long loading frames (7-9 s). Servicing
+  the applet loop from a watchdog thread did not help; the dialog went away once those frames got
+  short (the mod zips had been read one byte at a time, see the Clearwing `ZipFile` rule below),
+  confirmed on the console 2026-10-23. Keep every frame short; to investigate such a drop, sample
+  `hidGetNpadStyleSet()` every 100 ms from a watchdog thread and log what the app was doing.
 
 ## Native C++ pitfalls on devkitA64
 
