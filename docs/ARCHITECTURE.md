@@ -334,3 +334,9 @@ points at a Debian path), `wormhole.buildRoot` inside the workspace and ccache c
 It runs `:switch:test :switch:packageNro` and uploads the archive contents as the
 `FasterThanLight-nx-<version>` artifact. A `v*` tag also creates a GitHub release with the zip.
 `:engine:test` and `:l10n:test` need a Steam `ftl.dat`, which never goes to CI: run them locally.
+
+The raw job logs need admin rights on the repository; `.github/ci/run-logged.sh` wraps the package
+sync, the libffi build and Gradle, and publishes the exit status plus the cause (ProGuard/compiler
+errors, Gradle's "What went wrong") as annotations, readable through the public API
+(`/repos/<owner>/<repo>/check-runs/<job id>/annotations`). `pkg.devkitpro.org` sometimes answers
+403 to runners: the sync is retried, then the step only fails if a required library is missing.

@@ -25,6 +25,13 @@ it for plain C/C++ projects. Each rule cost at least one build/test round trip t
   romfs changed, the build keeps the old NRO. Delete the `.nro` before each build.
 - Keep the build tree on a native Linux filesystem (ext4), not on `/mnt/c` (9p) under WSL2.
 
+- CI (GitHub Actions, `devkitpro/devkita64` container): `pkg.devkitpro.org` intermittently returns
+  403 to runners, so retry the pacman sync and accept the image's preinstalled portlibs; a repo
+  edited from NTFS (`core.fileMode=false`) commits `gradlew` as 644 (`git update-index --chmod=+x`);
+  `upload-artifact@v4` skips dot-directories; a clean build exposes task outputs read in `doFirst`
+  without a declared input (declare the configuration with `inputs.files(...)`). Raw logs need
+  admin rights: publish failure causes as `::error` annotations.
+
 ## Platform behaviour (libnx)
 
 - Run in **application mode** (title override: hold R while launching a game); applet mode
