@@ -90,6 +90,9 @@ val shrink by tasks.registering(JavaExec::class) {
     group = "switch"
     description = "ProGuard shrink pass: drop unreachable classes/methods before transpiling"
     dependsOn("classes", ":jdk-extras:jar")
+    // As an input, the configuration also brings in the task that extracts the runtime jar: a
+    // clean build (CI) otherwise reaches ProGuard before clearwing-runtime.jar exists.
+    inputs.files(clearwingRuntime)
     classpath = proguard
     mainClass.set("proguard.ProGuard")
     doFirst {
