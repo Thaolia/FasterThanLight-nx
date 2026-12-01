@@ -9,7 +9,13 @@ log=$(mktemp)
 status=${PIPESTATUS[0]}
 echo "::notice title=${title}::exit ${status}"
 [ "$status" -eq 0 ] && exit 0
-grep -v '^[[:space:]]*$' "$log" | grep -v '^\s*at ' | tail -n 9 | tr -d '\r' | cut -c1-400 \
+# Gradle prints the cause between "What went wrong" and "Try"; anything else: the last lines.
+if grep -q '^\* What went wrong:' "$log"; then
+    excerpt=$(sed -n '/^\* What went wrong:/,/^\* Try:/p' "$log" | grep -v '^\* ')
+else
+    excerpt=$(cat "$log")
+fi
+printf '%s\n' "$excerpt" | grep -v '^[[:space:]]*$' | grep -v '^\s*at ' | tail -n 9 | tr -d '\r' | cut -c1-400 \
     | sed -e 's/%/%25/g' -e 's/::/: :/g' | while IFS= read -r line; do
         echo "::error title=${title}::${line}"
     done
