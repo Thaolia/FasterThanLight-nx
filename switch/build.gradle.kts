@@ -13,7 +13,8 @@ val appName = "WormholeNX"
 val appTitle = "FasterThanLight NX"
 val nroName = "FasterThanLight-nx"
 val appAuthor = "Pocket Wormhole contributors"
-version = "0.1.0"
+// -Pwormhole.version overrides it: CI passes the release tag (v1.0 / nx-v1.0 -> 1.0).
+version = providers.gradleProperty("wormhole.version").getOrElse("1.0")
 
 // Everything generated lives under wormhole.buildRoot (see gradle.properties): the Gradle build
 // directory, the transpiled C++ project and its CMake build trees.

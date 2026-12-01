@@ -82,7 +82,7 @@ The desktop binary (`<buildRoot>/WormholeNX/build-desktop/WormholeNX`) reads `ft
 
 `.github/workflows/build-nro.yml` runs `:switch:test` and `:switch:packageNro` in the
 `devkitpro/devkita64` container (libffi is cross-built there with the recipe from
-docs/ARCHITECTURE.md and cached); pushing an `nx-v*` tag (e.g. `nx-v0.1.0`; plain `v*` tags belong to the upstream Android releases) publishes the zip as a GitHub release. The
+docs/ARCHITECTURE.md and cached); pushing a `v*` or `nx-v*` tag (e.g. `v1.0`; it also sets the version) publishes the zip as a GitHub release. The
 engine and l10n tests need a Steam `ftl.dat` and therefore only run locally.
 
 The upstream Android port still lives in `app/` (opt in with `-PincludeAndroid=true`, needs an
