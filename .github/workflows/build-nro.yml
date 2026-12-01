@@ -92,9 +92,13 @@ jobs:
       - name: Test and package the NRO
         run: |
           export CCACHE_DIR="$GITHUB_WORKSPACE/.ci-ccache" CCACHE_MAXSIZE=1G
-          ./gradlew --no-daemon -Dorg.gradle.java.home="$JAVA_HOME" \
+          # The tail of a failed build becomes an annotation: readable without access to the logs.
+          if ! ./gradlew --no-daemon -Dorg.gradle.java.home="$JAVA_HOME" \
             -Pwormhole.buildRoot="$GITHUB_WORKSPACE/.ci-build" \
-            :switch:test :switch:packageNro
+            :switch:test :switch:packageNro 2>&1 | tee gradle.log; then
+            echo "::error title=Gradle build failed::$(grep -v '^\s*$' gradle.log | tail -n 60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            exit 1
+          fi
           zip=$(ls .ci-build/release/*.zip)
           echo "ZIP=$zip" >> "$GITHUB_ENV"
           echo "NAME=$(basename "$zip" .zip)" >> "$GITHUB_ENV"
