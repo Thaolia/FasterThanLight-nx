@@ -3,7 +3,7 @@ name: Build NRO
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    tags: ['nx-v*']
   pull_request:
   workflow_dispatch:
 
@@ -126,7 +126,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/nx-v')
     needs: nro
     runs-on: ubuntu-latest
     permissions:

@@ -332,7 +332,7 @@ libffi cross-built with the recipe above (version and sha256 pinned in the workf
 Temurin JDK 17 (passed as `-Dorg.gradle.java.home`, since the repository's `gradle.properties`
 points at a Debian path), `wormhole.buildRoot` inside the workspace and ccache cached between runs.
 It runs `:switch:test :switch:packageNro` and uploads the archive contents as the
-`FasterThanLight-nx-<version>` artifact. A `v*` tag also creates a GitHub release with the zip.
+`FasterThanLight-nx-<version>` artifact. An `nx-v*` tag (`nx-v0.1.0`; `v*` tags are the upstream Android releases) also creates a GitHub release with the zip.
 `:engine:test` and `:l10n:test` need a Steam `ftl.dat`, which never goes to CI: run them locally.
 
 The raw job logs need admin rights on the repository; `.github/ci/run-logged.sh` wraps the package

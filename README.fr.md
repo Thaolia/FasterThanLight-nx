@@ -83,7 +83,7 @@ Le binaire desktop (`<buildRoot>/WormholeNX/build-desktop/WormholeNX`) lit `ftl.
 
 `.github/workflows/build-nro.yml` exécute `:switch:test` et `:switch:packageNro` dans le conteneur
 `devkitpro/devkita64` (libffi y est cross-compilée avec la recette de docs/ARCHITECTURE.md et mise en
-cache) ; pousser un tag `v*` publie le zip en release GitHub. Les tests du moteur et de l10n ont
+cache) ; pousser un tag `nx-v*` (ex. `nx-v0.1.0` ; les tags `v*` sont ceux des releases Android upstream) publie le zip en release GitHub. Les tests du moteur et de l10n ont
 besoin d'un `ftl.dat` Steam et ne tournent donc qu'en local.
 
 Le port Android d'origine reste dans `app/` (activable avec `-PincludeAndroid=true`, nécessite un
