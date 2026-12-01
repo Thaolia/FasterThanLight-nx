@@ -42,7 +42,7 @@ jobs:
       - name: devkitPro packages
         run: |
           PACMAN=$(command -v dkp-pacman || command -v pacman)
-          $PACMAN -Syu --noconfirm --needed switch-dev switch-mesa switch-libdrm_nouveau switch-glad \
+          bash .github/ci/run-logged.sh "devkitPro packages" $PACMAN -Sy --noconfirm --needed switch-dev switch-mesa switch-libdrm_nouveau switch-glad \
             switch-openal-soft switch-sdl2 switch-zlib switch-zziplib dkp-toolchain-vars
 
       - name: Cache libffi (Switch)
@@ -56,6 +56,7 @@ jobs:
       - name: Cross-build libffi
         if: steps.libffi-cache.outputs.cache-hit != 'true'
         run: |
+          bash .github/ci/run-logged.sh "libffi build" bash -eo pipefail -c '
           curl -fsSL -o libffi.tar.gz "https://github.com/libffi/libffi/releases/download/v$LIBFFI_VERSION/libffi-$LIBFFI_VERSION.tar.gz"
           echo "$LIBFFI_SHA256  libffi.tar.gz" | sha256sum -c -
           tar xzf libffi.tar.gz
@@ -70,6 +71,7 @@ jobs:
           cp aarch64-none-elf/include/ffi.h aarch64-none-elf/include/ffitarget.h "$out/include/"
           cp aarch64-none-elf/.libs/libffi.a "$out/lib/"
           cp aarch64-none-elf/libffi.pc "$out/lib/pkgconfig/"
+          '
 
       - name: Install libffi into portlibs
         run: |
@@ -95,13 +97,9 @@ jobs:
         run: |
           set -o pipefail
           export CCACHE_DIR="$GITHUB_WORKSPACE/.ci-ccache" CCACHE_MAXSIZE=1G
-          # The tail of a failed build becomes an annotation: readable without access to the logs.
-          if ! ./gradlew --no-daemon -Dorg.gradle.java.home="$JAVA_HOME" \
+          bash .github/ci/run-logged.sh "Gradle build" ./gradlew --no-daemon -Dorg.gradle.java.home="$JAVA_HOME" \
             -Pwormhole.buildRoot="$GITHUB_WORKSPACE/.ci-build" \
-            :switch:test :switch:packageNro 2>&1 | tee gradle.log; then
-            echo "::error title=Gradle build failed::$(grep -v '^\s*$' gradle.log | tail -n 60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
-            exit 1
-          fi
+            :switch:test :switch:packageNro
           zip=$(ls .ci-build/release/*.zip)
           echo "ZIP=$zip" >> "$GITHUB_ENV"
           echo "NAME=$(basename "$zip" .zip)" >> "$GITHUB_ENV"
