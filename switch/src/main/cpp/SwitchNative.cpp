@@ -821,7 +821,7 @@ bool initGraphics() {
     for (const auto &v : versions) {
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, v[0]);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, v[1]);
-        gWindow = SDL_CreateWindow("Wormhole NX", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+        gWindow = SDL_CreateWindow("FasterThanLight NX", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                    gWidth, gHeight, SDL_WINDOW_OPENGL);
         if (!gWindow) {
             logf("SDL_CreateWindow failed: %s", SDL_GetError());

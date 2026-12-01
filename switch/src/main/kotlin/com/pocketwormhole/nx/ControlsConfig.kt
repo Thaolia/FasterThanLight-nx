@@ -169,7 +169,7 @@ class ControlsConfig {
         }
 
         val EXAMPLE = """
-            |# Wormhole NX controller settings. Lines starting with # are comments.
+            |# FasterThanLight NX controller settings. Lines starting with # are comments.
             |# Delete this file to get the defaults back; it is written again at the next launch.
             |# A setting that cannot be read keeps its default (see log.txt for the reason).
             |

@@ -1,4 +1,7 @@
-# Wormhole NX — FTL: Faster Than Light en homebrew Nintendo Switch
+# FasterThanLight NX — FTL: Faster Than Light en homebrew Nintendo Switch
+
+<img src="switch/icon.jpg" alt="Icône de FasterThanLight NX" width="128" align="right">
+
 
 Portage homebrew (NRO) pour Nintendo Switch 1 de [Project Wormhole](https://gitlab.com/znixian/xftl),
 la réimplémentation « clean-room » du moteur de **FTL: Faster Than Light** par Campbell Suter (ZNix)
@@ -7,6 +10,17 @@ Le moteur charge tous les assets du jeu depuis votre propre `ftl.dat`.
 
 **Aucun asset de FTL n'est inclus. Vous devez posséder le jeu.** FTL: Faster Than Light est © Subset
 Games ; ce projet n'est ni affilié ni approuvé par eux.
+
+English version: [README.md](README.md).
+
+## Téléchargement
+
+Chaque push sur `main` compile le NRO sur GitHub Actions (workflow « Build NRO », artefact
+`FasterThanLight-nx-<version>`) ; les versions taguées sont jointes à la page
+[Releases](../../releases). Le zip contient `switch/wormhole/FasterThanLight-nx.nro` et un court
+guide d'installation (`README.md` en anglais, `LISEZMOI.md` en français) : décompressez-le à la
+racine de la carte SD, copiez votre propre `ftl.dat` à côté du NRO et lancez-le en mode application
+(voir [Sur la Switch](#sur-la-switch)). Le nom de code interne du projet est *Wormhole NX*.
 
 ## État d'avancement
 
@@ -27,7 +41,7 @@ avec devkitA64. Le pipeline est piloté par Gradle depuis le module `switch/` :
 
 ```
 Sources Kotlin/Java ──► classes JVM ──► ProGuard (shrink seulement) ──► transpileur Clearwing ──► C++20
-        ──► CMake (Switch.cmake devkitPro | SDL2 hôte) ──► WormholeNX.nro | ./WormholeNX
+        ──► CMake (Switch.cmake devkitPro | SDL2 hôte) ──► FasterThanLight-nx.nro | ./WormholeNX
 ```
 
 Détails dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) ; les API JDK absentes du runtime Clearwing
@@ -49,11 +63,13 @@ Prérequis (Linux / WSL2) :
 - `-Pwormhole.runtimeChecks=false` compile sans les vérifications null / cast / bornes ni les
   numéros de ligne de Clearwing (plus rapide ; un déréférencement null Java plante alors au lieu
   de lever une exception)
-- `wormhole.buildRoot` dans `gradle.properties` : emplacement du projet C++ transpilé et des builds
-  CMake. À garder sur un système de fichiers local rapide (pas `/mnt/c` sous WSL2).
+- `wormhole.buildRoot` (par défaut `~/build/FTL_switch` ; à régler avec `-P` ou dans
+  `~/.gradle/gradle.properties`) : emplacement du projet C++ transpilé et des builds CMake. À garder
+  sur un système de fichiers local rapide (pas `/mnt/c` sous WSL2).
 
 ```
-./gradlew :switch:nro          # shrink + transpile + CMake → <buildRoot>/WormholeNX/build-switch/WormholeNX.nro
+./gradlew :switch:nro          # shrink + transpile + CMake → <buildRoot>/WormholeNX/build-switch/FasterThanLight-nx.nro
+./gradlew :switch:packageNro   # NRO + guides d'installation zippés → <buildRoot>/release/FasterThanLight-nx-<version>.zip
 ./gradlew :switch:runDesktop   # même C++ compilé pour l'hôte avec SDL2, puis lancé
 ./gradlew :switch:deploy       # nxlink --server vers une Switch sur le NetLoader du Homebrew Menu
 ./gradlew :switch:ryujinx      # lance le NRO dans Ryujinx (ryujinxPath dans local.properties)
@@ -64,6 +80,11 @@ Le binaire desktop (`<buildRoot>/WormholeNX/build-desktop/WormholeNX`) lit `ftl.
 `sdmc/switch/wormhole/` à côté de lui (ou le chemin de `ProjectWormhole/ftl-path.txt`) ;
 `WORMHOLE_DUMP_DIR=<dossier>` enregistre quelques images rendues en PPM pour vérifier sans écran, et
 `WORMHOLE_SCRIPT=<fichier>` rejoue des clics et des touches minutés (voir docs/ARCHITECTURE.md).
+
+`.github/workflows/build-nro.yml` exécute `:switch:test` et `:switch:packageNro` dans le conteneur
+`devkitpro/devkita64` (libffi y est cross-compilée avec la recette de docs/ARCHITECTURE.md et mise en
+cache) ; pousser un tag `v*` publie le zip en release GitHub. Les tests du moteur et de l10n ont
+besoin d'un `ftl.dat` Steam et ne tournent donc qu'en local.
 
 Le port Android d'origine reste dans `app/` (activable avec `-PincludeAndroid=true`, nécessite un
 SDK Android) ; son README est dans [docs/ANDROID_README.md](docs/ANDROID_README.md).

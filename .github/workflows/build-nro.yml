@@ -1,0 +1,127 @@
+name: Build NRO
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  LIBFFI_VERSION: 3.8.0
+  LIBFFI_SHA256: 7da3e2d9a171eb0a038f592ecad3ff2bb2550f3496d87b3b29ad0cf4430c0db4
+  DEVKITPRO: /opt/devkitpro
+
+jobs:
+  nro:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkita64:latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # git must exist before checkout, or actions/checkout falls back to a tarball without .git
+      # (git describe then cannot stamp the build in romfs:/version.txt).
+      - name: Host packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates curl cmake ninja-build \
+            python3 pkg-config rsync ccache make zip unzip
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Trust the workspace (container runs as root)
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: devkitPro packages
+        run: |
+          PACMAN=$(command -v dkp-pacman || command -v pacman)
+          $PACMAN -Syu --noconfirm --needed switch-dev switch-mesa switch-libdrm_nouveau switch-glad \
+            switch-openal-soft switch-sdl2 switch-zlib switch-zziplib dkp-toolchain-vars
+
+      - name: Cache libffi (Switch)
+        id: libffi-cache
+        uses: actions/cache@v4
+        with:
+          path: .ci-libffi
+          key: libffi-${{ env.LIBFFI_VERSION }}-switch-v1
+
+      # Recipe from docs/ARCHITECTURE.md ("libffi for the Switch").
+      - name: Cross-build libffi
+        if: steps.libffi-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o libffi.tar.gz "https://github.com/libffi/libffi/releases/download/v$LIBFFI_VERSION/libffi-$LIBFFI_VERSION.tar.gz"
+          echo "$LIBFFI_SHA256  libffi.tar.gz" | sha256sum -c -
+          tar xzf libffi.tar.gz
+          cd "libffi-$LIBFFI_VERSION"
+          source "$DEVKITPRO/switchvars.sh"
+          export LDFLAGS="$LDFLAGS -specs=$DEVKITPRO/libnx/switch.specs" CHOST=aarch64-none-elf
+          ./configure --prefix="$DEVKITPRO/portlibs/switch" --host=aarch64-none-elf \
+            --disable-shared --enable-static --disable-docs
+          make -j"$(nproc)"
+          out="$GITHUB_WORKSPACE/.ci-libffi"
+          mkdir -p "$out/include" "$out/lib/pkgconfig"
+          cp aarch64-none-elf/include/ffi.h aarch64-none-elf/include/ffitarget.h "$out/include/"
+          cp aarch64-none-elf/.libs/libffi.a "$out/lib/"
+          cp aarch64-none-elf/libffi.pc "$out/lib/pkgconfig/"
+
+      - name: Install libffi into portlibs
+        run: cp -r .ci-libffi/. "$DEVKITPRO/portlibs/switch/"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: .ci-ccache
+          key: ccache-${{ github.sha }}
+          restore-keys: ccache-
+
+      # gradle.properties pins a local JDK path: point Gradle at the runner's JDK 17 instead.
+      - name: Test and package the NRO
+        run: |
+          export CCACHE_DIR="$GITHUB_WORKSPACE/.ci-ccache" CCACHE_MAXSIZE=1G
+          ./gradlew --no-daemon -Dorg.gradle.java.home="$JAVA_HOME" \
+            -Pwormhole.buildRoot="$GITHUB_WORKSPACE/.ci-build" \
+            :switch:test :switch:packageNro
+          zip=$(ls .ci-build/release/*.zip)
+          echo "ZIP=$zip" >> "$GITHUB_ENV"
+          echo "NAME=$(basename "$zip" .zip)" >> "$GITHUB_ENV"
+          mkdir -p .ci-dist && unzip -o "$zip" -d .ci-dist
+
+      # Uploaded unpacked: the artifact download then has the same layout as the release zip.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: .ci-dist/
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: nro
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Zip the release
+        run: |
+          cd dist/*/
+          zip -r "$GITHUB_WORKSPACE/$(basename "$PWD").zip" .
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: '*.zip'
+          generate_release_notes: true

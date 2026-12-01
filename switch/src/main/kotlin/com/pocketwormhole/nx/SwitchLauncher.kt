@@ -19,7 +19,7 @@ object SwitchLauncher {
     @JvmStatic
     fun main(args: Array<String>) {
         Log.setSink(NativeLogSink)
-        Log.info("Wormhole NX starting")
+        Log.info("FasterThanLight NX starting")
 
         if (!SwitchNative.init(SwitchGameContainer.GAME_W, SwitchGameContainer.GAME_H)) {
             Log.error("Could not create the OpenGL context, exiting")
@@ -31,7 +31,7 @@ object SwitchLauncher {
         if (SwitchNative.isAppletMode()) {
             // Homebrew launched from the album runs with a fraction of the memory: refuse early
             // rather than crash while loading ftl.dat. Flash the screen red for a few seconds.
-            Log.error("Launched in applet mode: start Wormhole NX with title override (hold R while launching a game)")
+            Log.error("Launched in applet mode: start FasterThanLight NX with title override (hold R while launching a game)")
             var frames = 0
             while (frames < 240 && SwitchNative.update()) {
                 SwitchNative.clearColor(0.6f, 0f, 0f)

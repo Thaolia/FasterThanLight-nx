@@ -7,9 +7,11 @@ plugins {
     java
 }
 
-// Homebrew metadata (NACP) and the name of the transpiled C++ project / NRO.
+// Homebrew metadata (NACP). appName names the transpiled C++ project and its binaries (codename);
+// nroName is the file players get, appTitle what the Homebrew Menu shows.
 val appName = "WormholeNX"
-val appTitle = "Wormhole NX"
+val appTitle = "FasterThanLight NX"
+val nroName = "FasterThanLight-nx"
 val appAuthor = "Pocket Wormhole contributors"
 version = "0.1.0"
 
@@ -353,7 +355,7 @@ val transpile by tasks.registering {
             "unknown"
         }
         val builtAt = LocalDateTime.now().withNano(0).toString().replace('T', ' ')
-        File(distDir, "romfs/version.txt").writeText("$appName $version, commit $commit, built $builtAt\n")
+        File(distDir, "romfs/version.txt").writeText("$appTitle $version, commit $commit, built $builtAt\n")
         cppDir.mkdirs()
         // --checksum: only files whose content changed are rewritten, so CMake rebuilds incrementally.
         bash(distDir.parentFile, "rsync -crh --delete --checksum --exclude '/build-*' --exclude '/sdmc' --exclude '/*.log' '${distDir.absolutePath}/' '${cppDir.absolutePath}/'")
@@ -394,14 +396,31 @@ val nro by tasks.registering {
     doLast {
         // nx_create_nro does not depend on the romfs files: without this, a build where only romfs
         // changed (version.txt is rewritten every time) would keep the previous NRO.
-        File(cppDir, "build-switch/$appName.nro").delete()
+        File(cppDir, "build-switch/$nroName.nro").delete()
         bash(
             cppDir,
-            "cmake -S . -B build-switch -G Ninja -DCMAKE_BUILD_TYPE=Release $cmakeOptions --toolchain $devkitPro/cmake/Switch.cmake && cmake --build build-switch -j8",
+            "cmake -S . -B build-switch -G Ninja -DCMAKE_BUILD_TYPE=Release -DWORMHOLE_NRO_NAME=$nroName $cmakeOptions --toolchain $devkitPro/cmake/Switch.cmake && cmake --build build-switch -j8",
             mapOf("DEVKITPRO" to devkitPro, "APP_TITLE" to appTitle, "APP_AUTHOR" to appAuthor, "APP_VERSION" to version.toString()),
         )
-        println("NRO: $cppDir/build-switch/$appName.nro")
+        println("NRO: $cppDir/build-switch/$nroName.nro")
     }
+}
+
+// Release archive: unzipped at the root of the SD card, it puts the NRO in the folder the game
+// reads its data from (sdmc:/switch/wormhole), where the player then copies ftl.dat.
+val packageNro by tasks.registering(Zip::class) {
+    group = "switch"
+    description = "Zip the NRO with the player notices for a release"
+    dependsOn(nro)
+    archiveFileName.set("$nroName-$version.zip")
+    destinationDirectory.set(file("$buildRoot/release"))
+    from(File(cppDir, "build-switch/$nroName.nro")) { into("switch/wormhole") }
+    from(rootProject.file("docs/release/README.md"), rootProject.file("docs/release/LISEZMOI.md"), rootProject.file("LICENSE"))
+    doFirst {
+        val built = File(cppDir, "build-switch/$nroName.nro")
+        if (!built.isFile) throw GradleException("$built missing: the nro task did not produce it")
+    }
+    doLast { println("Release: ${archiveFile.get().asFile}") }
 }
 
 val deploy by tasks.registering {
@@ -409,7 +428,7 @@ val deploy by tasks.registering {
     description = "Send the NRO to a Switch running the Homebrew Menu NetLoader (nxlink)"
     dependsOn(nro)
     doLast {
-        bash(cppDir, "$devkitPro/tools/bin/nxlink --server build-switch/$appName.nro")
+        bash(cppDir, "$devkitPro/tools/bin/nxlink --server build-switch/$nroName.nro")
     }
 }
 
@@ -423,7 +442,7 @@ val ryujinx by tasks.registering {
         if (localProps.isFile) localProps.inputStream().use { props.load(it) }
         val exe = props.getProperty("ryujinxPath")
             ?: throw GradleException("Set ryujinxPath in local.properties (path to the Ryujinx executable)")
-        val nroPath = File(cppDir, "build-switch/$appName.nro").absolutePath
+        val nroPath = File(cppDir, "build-switch/$nroName.nro").absolutePath
         // A Windows Ryujinx (WSL2) needs a Windows path for the NRO.
         val nroArg = if (exe.endsWith(".exe", ignoreCase = true)) "\$(wslpath -w '$nroPath')" else "'$nroPath'"
         bash(cppDir, "'$exe' $nroArg")

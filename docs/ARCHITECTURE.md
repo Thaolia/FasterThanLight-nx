@@ -1,4 +1,4 @@
-# Architecture — Wormhole NX (Switch port)
+# Architecture — FasterThanLight NX (codename Wormhole NX, Switch port)
 
 ## Modules
 
@@ -32,14 +32,21 @@
    → `dist/romfs`. `rsync --checksum` copies `dist/` into `<buildRoot>/WormholeNX/` so CMake only
    rebuilds what changed.
 5. `nro` — `cmake --toolchain $DEVKITPRO/cmake/Switch.cmake` (official devkitPro toolchain) + Ninja;
-   `nx_generate_nacp` / `nx_create_nro` (romfs + icon) produce `build-switch/WormholeNX.nro`.
+   `nx_generate_nacp` / `nx_create_nro` (romfs + icon) produce `build-switch/FasterThanLight-nx.nro`
+   (CMake cache variable `WORMHOLE_NRO_NAME`, set from `nroName`; the NACP title is `appTitle`,
+   "FasterThanLight NX"; the C++ project, ELF and desktop binary keep the codename `WormholeNX`).
    `runDesktop` builds the same tree for the host with SDL2 and runs it. Both CMake invocations
    get `CMAKE_C/CXX_COMPILER_LAUNCHER=ccache` when `ccache` is on `PATH`, and
    `WORMHOLE_RUNTIME_CHECKS=ON|OFF` from `-Pwormhole.runtimeChecks` (default on): OFF compiles
    the transpiled code without Clearwing's null / cast / bounds checks and line numbers.
-6. `deploy` (nxlink `--server`) and `ryujinx` (`ryujinxPath` from `local.properties`).
+6. `packageNro` — zips `switch/wormhole/FasterThanLight-nx.nro` with the player guides
+   `docs/release/README.md` / `LISEZMOI.md` and `LICENSE` into
+   `<buildRoot>/release/FasterThanLight-nx-<version>.zip` (unzipped at the SD root, the NRO lands in
+   the game's data folder, where the player adds `ftl.dat`).
+7. `deploy` (nxlink `--server`) and `ryujinx` (`ryujinxPath` from `local.properties`).
 
-`wormhole.buildRoot` (gradle.properties) defaults to `~/build/FTL_switch`; the Gradle build dir of
+`wormhole.buildRoot` (`-P` or `~/.gradle/gradle.properties`, not the repository's
+`gradle.properties`) defaults to `~/build/FTL_switch`; the Gradle build dir of
 `switch/` is redirected under it too. Keep it on ext4: the sources live on `/mnt/c` (9p) under WSL2.
 
 ## Generated C++ project layout (`<buildRoot>/WormholeNX`)
@@ -305,3 +312,25 @@ sudo cp aarch64-none-elf/include/ffi.h aarch64-none-elf/include/ffitarget.h $DEV
 sudo cp aarch64-none-elf/.libs/libffi.a $DEVKITPRO/portlibs/switch/lib/
 sudo cp aarch64-none-elf/libffi.pc $DEVKITPRO/portlibs/switch/lib/pkgconfig/
 ```
+
+## Icon
+
+`switch/icon.svg` is the source of the NRO icon (original artwork: no Subset Games material);
+`switch/icon.jpg` is its 256x256 rendering, committed because the build only copies it. Re-render
+after editing the SVG with cairosvg (ImageMagick's built-in SVG renderer drops the gradients):
+
+```
+python3 -c "import cairosvg; cairosvg.svg2png(url='switch/icon.svg', write_to='icon.png', output_width=256, output_height=256)"
+convert icon.png -background '#05070f' -flatten -quality 92 switch/icon.jpg
+```
+
+## Continuous integration
+
+`.github/workflows/build-nro.yml` builds on every push to `main`, every pull request and on demand,
+in the `devkitpro/devkita64` container: devkitPro packages from the Building list of the README,
+libffi cross-built with the recipe above (version and sha256 pinned in the workflow, result cached),
+Temurin JDK 17 (passed as `-Dorg.gradle.java.home`, since the repository's `gradle.properties`
+points at a Debian path), `wormhole.buildRoot` inside the workspace and ccache cached between runs.
+It runs `:switch:test :switch:packageNro` and uploads the archive contents as the
+`FasterThanLight-nx-<version>` artifact. A `v*` tag also creates a GitHub release with the zip.
+`:engine:test` and `:l10n:test` need a Steam `ftl.dat`, which never goes to CI: run them locally.

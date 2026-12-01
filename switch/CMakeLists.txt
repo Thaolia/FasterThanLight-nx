@@ -79,7 +79,9 @@ if(NINTENDO_SWITCH)
     # A changed patch table must relink (POST_BUILD only runs with the link step).
     set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS ${CMAKE_SOURCE_DIR}/tools/patch_ryujinx_mrs.py)
     nx_generate_nacp(OUTPUT ${PROJECT_NAME}.nacp NAME "${NACP_NAME}" AUTHOR "${NACP_AUTHOR}" VERSION "${NACP_VERSION}")
+    set(WORMHOLE_NRO_NAME "${PROJECT_NAME}" CACHE STRING "File name of the NRO, without extension")
     nx_create_nro(${PROJECT_NAME}
+        OUTPUT ${WORMHOLE_NRO_NAME}.nro
         ICON ${CMAKE_SOURCE_DIR}/icon.jpg
         NACP ${PROJECT_NAME}.nacp
         ROMFS ${CMAKE_SOURCE_DIR}/romfs

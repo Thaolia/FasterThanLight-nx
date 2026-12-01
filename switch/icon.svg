@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <radialGradient id="space" cx="0.62" cy="0.38" r="0.85">
+      <stop offset="0" stop-color="#1b2a5a"/>
+      <stop offset="0.55" stop-color="#0c1430"/>
+      <stop offset="1" stop-color="#05070f"/>
+    </radialGradient>
+    <linearGradient id="streak" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="104" y2="0">
+      <stop offset="0" stop-color="#6fd3ff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#bfefff" stop-opacity="0.9"/>
+    </linearGradient>
+    <linearGradient id="hull" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e9edf2"/>
+      <stop offset="1" stop-color="#8d97a6"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffe27a"/>
+      <stop offset="0.5" stop-color="#ff8a2a" stop-opacity="0.8"/>
+      <stop offset="1" stop-color="#ff5a1a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="256" height="256" fill="url(#space)"/>
+  <g fill="#ffffff">
+    <circle cx="22" cy="30" r="1.2"/><circle cx="58" cy="14" r="0.9"/><circle cx="96" cy="40" r="1.4"/>
+    <circle cx="140" cy="18" r="1"/><circle cx="200" cy="34" r="1.3"/><circle cx="236" cy="62" r="0.9"/>
+    <circle cx="214" cy="104" r="1.1"/><circle cx="30" cy="86" r="0.8"/><circle cx="180" cy="72" r="0.8"/>
+    <circle cx="240" cy="150" r="1.2"/><circle cx="16" cy="152" r="1"/><circle cx="120" cy="64" r="0.7"/>
+  </g>
+  <!-- warp streaks: the jump to faster than light -->
+  <g stroke="url(#streak)" stroke-linecap="round">
+    <line x1="10" y1="92" x2="96" y2="92" stroke-width="2"/>
+    <line x1="28" y1="104" x2="104" y2="104" stroke-width="3"/>
+    <line x1="4" y1="116" x2="92" y2="116" stroke-width="2.5"/>
+    <line x1="36" y1="128" x2="100" y2="128" stroke-width="1.5"/>
+    <line x1="18" y1="80" x2="78" y2="80" stroke-width="1.2"/>
+  </g>
+  <!-- original ship: wedge hull, two engine pods, cockpit -->
+  <g transform="translate(0,4)">
+    <circle cx="94" cy="88" r="13" fill="url(#glow)"/>
+    <circle cx="94" cy="122" r="13" fill="url(#glow)"/>
+    <path d="M100 80 L128 80 L150 90 L128 96 L100 96 Z" fill="#5b6576"/>
+    <path d="M100 114 L128 114 L150 124 L128 130 L100 130 Z" fill="#5b6576"/>
+    <path d="M104 92 L150 86 L204 105 L150 124 L104 118 L114 105 Z" fill="url(#hull)" stroke="#2b3240" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M150 98 L182 105 L150 112 Z" fill="#3fb6ff" stroke="#1a5f8a" stroke-width="1.5" stroke-linejoin="round"/>
+    <line x1="122" y1="105" x2="146" y2="105" stroke="#c0392b" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <text x="128" y="200" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-weight="bold" font-size="58" letter-spacing="6" fill="#f2f5f8">FTL</text>
+  <text x="128" y="236" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-weight="bold" font-size="26" letter-spacing="14" fill="#ff8a2a">NX</text>
+</svg>

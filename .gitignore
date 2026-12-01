@@ -22,6 +22,7 @@ local.properties
 /*.png
 /*.jpg
 /*.log
+/log*.txt
 /*.tar
 
 # Translation sources are third-party work (see docs/L10N.md): never commit them or the mods built from them

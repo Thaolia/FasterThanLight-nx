@@ -1,4 +1,4 @@
-# CLAUDE.md — Wormhole NX (FTL on Nintendo Switch homebrew)
+# CLAUDE.md — FasterThanLight NX (codename Wormhole NX, FTL on Nintendo Switch homebrew)
 
 Operational rules for working in this repository. Project facts live in the docs linked at the end;
 read them on demand, do not restate them here.
@@ -6,8 +6,8 @@ read them on demand, do not restate them here.
 ## Mission
 
 Port Pocket Wormhole (Kotlin/JVM FTL engine) to a Switch 1 NRO by transpiling JVM bytecode to C++
-with Clearwing VM. The approved phase plan and its gates are in
-`the approved phase plan`; do not reopen the approach decision.
+with Clearwing VM, released as "FasterThanLight NX". The phases and their gates are under
+"Quality gates per phase" below; do not reopen the approach decision.
 
 ## Always
 
@@ -52,6 +52,11 @@ with Clearwing VM. The approved phase plan and its gates are in
 - Update `README.md`, `README.fr.md`, `docs/ARCHITECTURE.md` and this file in the same session as
   the code change they describe.
 - Commits: English, imperative subject, no Claude co-author trailer.
+- The repository is public (github.com/Thaolia/FasterThanLight-nx): keep the GitHub noreply
+  address as the commit email and keep absolute local paths (`/home/...`, `/mnt/c/Users/...`) out
+  of tracked files; machine-specific settings go in `local.properties` or `~/.gradle/gradle.properties`.
+- Keep the player guides `docs/release/README.md` and `LISEZMOI.md` (shipped in the release zip)
+  in step with controls, SD layout and requirements; the "Build NRO" workflow must stay green.
 
 ## Never
 
@@ -76,6 +81,7 @@ with Clearwing VM. The approved phase plan and its gates are in
 ./gradlew :l10n:buildTranslation -Plang=fr -Psource=l10n/sources/<mod>.ftl -Pdat=<your ftl.dat>   # → <buildRoot>/l10n/translate_fr.ftl
 ./gradlew :l10n:verifyTranslation -Plang=fr -Pdat=<your ftl.dat>   # loads ftl.dat + the mod through the engine, fails on any problem
 ./gradlew :switch:nro           # Switch NRO (needs DEVKITPRO=/opt/devkitpro, libffi in portlibs)
+./gradlew :switch:packageNro    # release zip (NRO + docs/release guides) → <buildRoot>/release/; built by CI too
 ./gradlew :switch:deploy        # nxlink to a Switch in NetLoader mode (user-driven)
 ./gradlew :switch:ryujinx       # needs ryujinxPath in local.properties (Windows path works from WSL2)
 ```

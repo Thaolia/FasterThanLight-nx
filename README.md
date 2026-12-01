@@ -1,4 +1,7 @@
-# Wormhole NX — FTL: Faster Than Light on Nintendo Switch homebrew
+# FasterThanLight NX — FTL: Faster Than Light on Nintendo Switch homebrew
+
+<img src="switch/icon.jpg" alt="FasterThanLight NX icon" width="128" align="right">
+
 
 Nintendo Switch 1 homebrew (NRO) port of [Project Wormhole](https://gitlab.com/znixian/xftl),
 the clean-room reimplementation of the **FTL: Faster Than Light** engine by Campbell Suter (ZNix)
@@ -9,6 +12,15 @@ Android port. The engine loads all game assets from your own `ftl.dat`.
 this project is not affiliated with or endorsed by them.
 
 Version française : [README.fr.md](README.fr.md).
+
+## Download
+
+Each push to `main` builds the NRO on GitHub Actions ("Build NRO" workflow, artifact
+`FasterThanLight-nx-<version>`); tagged versions are attached to the
+[Releases](../../releases) page. The zip holds `switch/wormhole/FasterThanLight-nx.nro` and a short
+install guide (`README.md`, French `LISEZMOI.md`): unzip it at the root of the SD card, copy your
+own `ftl.dat` next to the NRO, and launch it in application mode (see
+[Running on a Switch](#running-on-a-switch)). The project's internal codename is *Wormhole NX*.
 
 ## Status
 
@@ -29,7 +41,7 @@ with devkitA64. The pipeline, driven by Gradle from the `switch/` module:
 
 ```
 Kotlin/Java sources ──► JVM classes ──► ProGuard (shrink only) ──► Clearwing transpiler ──► C++20
-        ──► CMake (devkitPro Switch.cmake | host SDL2) ──► WormholeNX.nro | ./WormholeNX
+        ──► CMake (devkitPro Switch.cmake | host SDL2) ──► FasterThanLight-nx.nro | ./WormholeNX
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the details and
@@ -50,11 +62,13 @@ Prerequisites (Linux / WSL2):
   recompiles all ~2400 generated files)
 - `-Pwormhole.runtimeChecks=false` builds without Clearwing's null / cast / bounds checks and
   line numbers (faster; a Java null dereference then crashes instead of throwing)
-- `wormhole.buildRoot` in `gradle.properties`: where the transpiled C++ project and CMake build
-  trees go. Keep it on a fast local filesystem.
+- `wormhole.buildRoot` (default `~/build/FTL_switch`; set it with `-P` or in
+  `~/.gradle/gradle.properties`): where the transpiled C++ project and CMake build trees go. Keep it
+  on a fast local filesystem.
 
 ```
-./gradlew :switch:nro          # shrink + transpile + CMake → <buildRoot>/WormholeNX/build-switch/WormholeNX.nro
+./gradlew :switch:nro          # shrink + transpile + CMake → <buildRoot>/WormholeNX/build-switch/FasterThanLight-nx.nro
+./gradlew :switch:packageNro   # the NRO + install guides zipped → <buildRoot>/release/FasterThanLight-nx-<version>.zip
 ./gradlew :switch:runDesktop   # same C++ built for the host with SDL2, runs it
 ./gradlew :switch:deploy       # nxlink --server to a Switch on the Homebrew Menu NetLoader
 ./gradlew :switch:ryujinx      # run the NRO in Ryujinx (ryujinxPath in local.properties)
@@ -65,6 +79,11 @@ The desktop binary (`<buildRoot>/WormholeNX/build-desktop/WormholeNX`) reads `ft
 `sdmc/switch/wormhole/` next to it (or the path in `ProjectWormhole/ftl-path.txt`); set
 `WORMHOLE_DUMP_DIR=<dir>` to dump a few rendered frames as PPM files for headless checks, and
 `WORMHOLE_SCRIPT=<file>` to replay timed clicks and key presses (see docs/ARCHITECTURE.md).
+
+`.github/workflows/build-nro.yml` runs `:switch:test` and `:switch:packageNro` in the
+`devkitpro/devkita64` container (libffi is cross-built there with the recipe from
+docs/ARCHITECTURE.md and cached); pushing a `v*` tag publishes the zip as a GitHub release. The
+engine and l10n tests need a Steam `ftl.dat` and therefore only run locally.
 
 The upstream Android port still lives in `app/` (opt in with `-PincludeAndroid=true`, needs an
 Android SDK); its README is in [docs/ANDROID_README.md](docs/ANDROID_README.md).
