@@ -39,11 +39,24 @@ jobs:
       - name: Trust the workspace (container runs as root)
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
+      # pkg.devkitpro.org sometimes answers 403 to GitHub runners; the image already ships most
+      # switch portlibs, so a failed sync is fatal only when a required file is missing.
       - name: devkitPro packages
         run: |
           PACMAN=$(command -v dkp-pacman || command -v pacman)
-          bash .github/ci/run-logged.sh "devkitPro packages" $PACMAN -Sy --noconfirm --needed switch-dev switch-mesa switch-libdrm_nouveau switch-glad \
-            switch-openal-soft switch-sdl2 switch-zlib switch-zziplib dkp-toolchain-vars
+          for attempt in 1 2 3; do
+            bash .github/ci/run-logged.sh "devkitPro packages (attempt $attempt)" $PACMAN -Sy --noconfirm --needed \
+              switch-dev switch-mesa switch-libdrm_nouveau switch-glad switch-openal-soft switch-sdl2 \
+              switch-zlib switch-zziplib dkp-toolchain-vars && break
+            sleep 20
+          done
+          missing=0
+          for f in switchvars.sh libnx/lib/libnx.a portlibs/switch/lib/libEGL.a portlibs/switch/lib/libdrm_nouveau.a \
+                   portlibs/switch/lib/libglad.a portlibs/switch/lib/libopenal.a portlibs/switch/lib/libSDL2.a \
+                   portlibs/switch/lib/libz.a portlibs/switch/lib/libzzip.a; do
+            [ -e "$DEVKITPRO/$f" ] || { echo "::error title=devkitPro::missing $f"; missing=1; }
+          done
+          exit $missing
 
       - name: Cache libffi (Switch)
         id: libffi-cache
