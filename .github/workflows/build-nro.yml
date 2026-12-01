@@ -100,7 +100,7 @@ jobs:
           bash .github/ci/run-logged.sh "Gradle build" ./gradlew --no-daemon -Dorg.gradle.java.home="$JAVA_HOME" \
             -Pwormhole.buildRoot="$GITHUB_WORKSPACE/.ci-build" \
             :switch:test :switch:packageNro
-          zip=$(ls .ci-build/release/*.zip)
+          zip=$(ls .ci-build/release/*.zip) || { echo "::error title=Release zip::not found under .ci-build/release"; exit 1; }
           echo "ZIP=$zip" >> "$GITHUB_ENV"
           echo "NAME=$(basename "$zip" .zip)" >> "$GITHUB_ENV"
           mkdir -p .ci-dist && unzip -o "$zip" -d .ci-dist
