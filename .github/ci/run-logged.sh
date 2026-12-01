@@ -10,8 +10,10 @@ status=${PIPESTATUS[0]}
 echo "::notice title=${title}::exit ${status}"
 [ "$status" -eq 0 ] && exit 0
 # Gradle prints the cause between "What went wrong" and "Try"; anything else: the last lines.
+# Tools such as ProGuard print the real reason earlier: keep their first error/warning lines too.
 if grep -q '^\* What went wrong:' "$log"; then
-    excerpt=$(sed -n '/^\* What went wrong:/,/^\* Try:/p' "$log" | grep -v '^\* ')
+    excerpt=$(grep -iE '^(warning|error|note)|error:|exception' "$log" | grep -v '^\s*at ' | head -n 6
+              sed -n '/^\* What went wrong:/,/^\* Try:/p' "$log" | grep -v '^\* ' | head -n 3)
 else
     excerpt=$(cat "$log")
 fi
