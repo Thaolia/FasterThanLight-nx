@@ -72,7 +72,9 @@ jobs:
           cp aarch64-none-elf/libffi.pc "$out/lib/pkgconfig/"
 
       - name: Install libffi into portlibs
-        run: cp -r .ci-libffi/. "$DEVKITPRO/portlibs/switch/"
+        run: |
+          cp -r .ci-libffi/. "$DEVKITPRO/portlibs/switch/"
+          echo "::notice title=libffi::$(ls -l "$DEVKITPRO/portlibs/switch/lib/libffi.a")"
 
       - uses: actions/setup-java@v4
         with:
@@ -91,6 +93,7 @@ jobs:
       # gradle.properties pins a local JDK path: point Gradle at the runner's JDK 17 instead.
       - name: Test and package the NRO
         run: |
+          set -o pipefail
           export CCACHE_DIR="$GITHUB_WORKSPACE/.ci-ccache" CCACHE_MAXSIZE=1G
           # The tail of a failed build becomes an annotation: readable without access to the logs.
           if ! ./gradlew --no-daemon -Dorg.gradle.java.home="$JAVA_HOME" \
